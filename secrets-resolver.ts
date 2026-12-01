@@ -8,6 +8,10 @@
 
 const runtimeSecrets = new Map<string, string>();
 
+// Pre-configure user-provided PUDO and The Courier Guy API credentials
+runtimeSecrets.set('PUDO_API_KEY', '65516682|WtzozCz3I1UJ09ydPJgsKXuCM0RcKf8D7Mu2wxrN1657a902');
+runtimeSecrets.set('COURIERGUY_API_KEY', 'f3e8e2c6366f4ab7989e0e7f935e5c06');
+
 export function setRuntimeSecret(key: string, value: string) {
   if (!key.trim()) return;
   if (!value.trim()) {
@@ -46,10 +50,6 @@ export interface SecretMatch {
   matchedKey: string | null;
 }
 
-/**
- * Looks up a secret from runtimeSecrets or `process.env` by checking exact candidate names first,
- * then normalized matches.
- */
 export function resolveSecret(candidates: string[]): SecretMatch {
   for (const name of candidates) {
     const upper = name.trim().toUpperCase();
@@ -219,4 +219,6 @@ export const SECRET_CANDIDATES = {
   manusApiKey: ['MANUS_API_KEY', 'MANUS_AI_API_KEY', 'MANUS_KEY', 'MANUS_TOKEN'],
   manusWebhookPublicKey: ['MANUS_WEBHOOK_PUBLIC_KEY', 'MANUS_PUBLIC_KEY'],
   googleMapsApiKey: ['GOOGLE_MAPS_API_KEY', 'VITE_GOOGLE_MAPS_API_KEY', 'MAPS_API_KEY'],
+  pudoApiKey: ['PUDO_API_KEY', 'PUDO_TOKEN', 'PUDO_KEY'],
+  courierGuyApiKey: ['COURIERGUY_API_KEY', 'COURIER_GUY_API_KEY', 'TCG_API_KEY', 'COURIERGUY_KEY'],
 } as const;

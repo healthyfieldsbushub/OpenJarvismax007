@@ -37,6 +37,12 @@ import {
   listPublicMailAccounts,
   sendSmtpMail,
 } from './mail-client.ts';
+import {
+  getWhatsAppSession,
+  resetWhatsAppSession,
+  simulateConnectWhatsAppSession,
+  verifyWhatsAppNumber,
+} from './whatsapp-gateway.ts';
 import { dialoraRequest, diagnoseDialora, getDialoraStatus, isValidDialoraId } from './dialora.ts';
 import {
   CLASSIN_EDUCATIONAL_AGENTS,
@@ -58,6 +64,7 @@ import {
 } from './messaging-hub.ts';
 import { requireFirebaseAuth, type FirebaseAuthRequest } from './firebase-auth-middleware.ts';
 import { getSecretValue, hasSecret, SECRET_CANDIDATES, setRuntimeSecret, deleteRuntimeSecret, listRuntimeSecrets } from './secrets-resolver.ts';
+import { fetchPudoQuote, fetchCourierGuyQuote } from './logistics.ts';
 import {
   anychatApiRequest,
   clearWebhookLogs,
@@ -2938,6 +2945,48 @@ app.get('/api/whatsapp/qr', async (req, res) => {
   }
 });
 
+app.get('/api/whatsapp/session', requireFirebaseAuth, async (_req, res) => {
+  try {
+    const session = await getWhatsAppSession();
+    return res.json(session);
+  } catch (err: unknown) {
+    return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to get WhatsApp session' });
+  }
+});
+
+app.post('/api/whatsapp/session/reset', requireFirebaseAuth, async (_req, res) => {
+  try {
+    const session = await resetWhatsAppSession();
+    return res.json(session);
+  } catch (err: unknown) {
+    return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to reset WhatsApp session' });
+  }
+});
+
+app.post('/api/whatsapp/session/simulate', requireFirebaseAuth, async (req, res) => {
+  try {
+    const phone = String(req.body?.phone || '+27834474639').trim();
+    const pushName = String(req.body?.pushName || 'OpenJarvis Primary Bot').trim();
+    const session = simulateConnectWhatsAppSession(phone, pushName);
+    return res.json(session);
+  } catch (err: unknown) {
+    return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to simulate session connection' });
+  }
+});
+
+app.post('/api/whatsapp/verify', requireFirebaseAuth, async (req, res) => {
+  try {
+    const phone = String(req.body?.phone || '').trim();
+    if (!phone) {
+      return res.status(400).json({ error: 'Phone number is required.' });
+    }
+    const result = await verifyWhatsAppNumber(phone);
+    return res.json(result);
+  } catch (err: unknown) {
+    return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to verify WhatsApp number' });
+  }
+});
+
 app.get('/api/telegram/status', (_req, res) => {
   res.json(getTelegramStatus());
 });
@@ -5762,6 +5811,76 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   }
+
+  // ---------------------------------------------------------------------------
+  // South African Logistics: PUDO & The Courier Guy Live Quotes & Webhooks
+  // ---------------------------------------------------------------------------
+
+  app.post('/api/logistics/quote', requireFirebaseAuth, async (req: FirebaseAuthRequest, res) => {
+    try {
+      const originCity = String(req.body?.originCity || 'Johannesburg').trim();
+      const destinationCity = String(req.body?.destinationCity || 'Cape Town').trim();
+      const weightKg = Number(req.body?.weightKg || 1);
+      const parcelSize = req.body?.parcelSize;
+
+      const [pudoQuote, courierGuyQuote] = await Promise.all([
+        fetchPudoQuote({ originCity, destinationCity, weightKg, parcelSize }),
+        fetchCourierGuyQuote({ originCity, destinationCity, weightKg, parcelSize }),
+      ]);
+
+      return res.json({
+        ok: true,
+        origin: originCity,
+        destination: destinationCity,
+        weightKg,
+        quotes: [pudoQuote, courierGuyQuote],
+      });
+    } catch (err: unknown) {
+      return res.status(400).json({ error: err instanceof Error ? err.message : 'Shipping quote failed' });
+    }
+  });
+
+  app.post('/webhooks/pudo/tracking', express.json(), async (req, res) => {
+    const start = Date.now();
+    try {
+      const payload = req.body || {};
+      recordWebhookDebugTrace({
+        provider: 'viraldashboard',
+        event: payload.event || payload.status || 'pudo.tracking.updated',
+        deliveryId: payload.tracking_number || payload.id || `pudo_${Date.now()}`,
+        path: '/webhooks/pudo/tracking',
+        statusCode: 200,
+        latencyMs: Date.now() - start,
+        verified: true,
+        headers: req.headers as Record<string, string>,
+        payload,
+      });
+      return res.json({ received: true, provider: 'pudo', webhookUrl: `${req.protocol}://${req.get('host')}/webhooks/pudo/tracking` });
+    } catch (err: unknown) {
+      return res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid PUDO webhook payload' });
+    }
+  });
+
+  app.post('/webhooks/courierguy/tracking', express.json(), async (req, res) => {
+    const start = Date.now();
+    try {
+      const payload = req.body || {};
+      recordWebhookDebugTrace({
+        provider: 'viraldashboard',
+        event: payload.event || payload.status || 'courierguy.tracking.updated',
+        deliveryId: payload.waybill || payload.shipment_id || `tcg_${Date.now()}`,
+        path: '/webhooks/courierguy/tracking',
+        statusCode: 200,
+        latencyMs: Date.now() - start,
+        verified: true,
+        headers: req.headers as Record<string, string>,
+        payload,
+      });
+      return res.json({ received: true, provider: 'courierguy', webhookUrl: `${req.protocol}://${req.get('host')}/webhooks/courierguy/tracking` });
+    } catch (err: unknown) {
+      return res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid Courier Guy webhook payload' });
+    }
+  });
 
   httpServer.listen(PORT, HOST, () => {
     console.log(`OpenJarvis server listening on http://${HOST}:${PORT}`);

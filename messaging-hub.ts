@@ -45,9 +45,9 @@ export async function listWhatsAppQrCards(customMessage?: string) {
         ? `https://wa.me/${line.e164Digits}?text=${encodeURIComponent(msg)}`
         : `https://wa.me/${line.e164Digits}`;
       const qrDataUrl = await QRCode.toDataURL(waUrl, {
-        width: 240,
-        margin: 2,
-        errorCorrectionLevel: 'M',
+        width: 400,
+        margin: 4,
+        errorCorrectionLevel: 'H',
       });
       return {
         ...line,

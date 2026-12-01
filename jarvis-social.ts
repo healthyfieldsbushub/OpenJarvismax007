@@ -1213,9 +1213,9 @@ export async function buildQrRoutingCard(params: {
   const text = (params.prefillText || defaultText).trim();
   const whatsappUrl = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
   const qrDataUrl = await QRCode.toDataURL(whatsappUrl, {
-    width: 240,
-    margin: 2,
-    errorCorrectionLevel: 'M',
+    width: 400,
+    margin: 4,
+    errorCorrectionLevel: 'H',
   });
 
   let safeDialoraUrl: string | null = null;

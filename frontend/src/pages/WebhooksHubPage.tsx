@@ -21,6 +21,7 @@ import {
   Cpu,
   Loader2,
   ArrowUpRight,
+  Truck,
 } from 'lucide-react';
 import { useAuth } from '../lib/AuthContext';
 import { ownerFetch } from '../lib/ownerSession';
@@ -179,13 +180,14 @@ export function WebhooksHubPage() {
     initialTab === 'knowledge' ||
     initialTab === 'viraldashboard' ||
     initialTab === 'anychat' ||
+    initialTab === 'logistics' ||
     initialTab === 'secrets' ||
     initialTab === 'inbox'
       ? initialTab
       : 'overview';
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'debugger' | 'knowledge' | 'viraldashboard' | 'anychat' | 'secrets' | 'inbox'
+    'overview' | 'debugger' | 'knowledge' | 'viraldashboard' | 'anychat' | 'logistics' | 'secrets' | 'inbox'
   >(validInitialTab);
 
   const [overview, setOverview] = useState<WebhooksOverviewResponse | null>(null);
@@ -266,6 +268,30 @@ export function WebhooksHubPage() {
   const [metaAppIdInput, setMetaAppIdInput] = useState('');
   const [metaAppSecretInput, setMetaAppSecretInput] = useState('');
   const [metaPullResult, setMetaPullResult] = useState<any>(null);
+
+  // Logistics state for PUDO & The Courier Guy
+  const [originCity, setOriginCity] = useState('Johannesburg');
+  const [destinationCity, setDestinationCity] = useState('Cape Town');
+  const [weightKg, setWeightKg] = useState('2.0');
+  const [shippingQuotes, setShippingQuotes] = useState<Array<{ provider: string; serviceName: string; priceZar: number; estimatedDays: number; trackingUrl: string; ok: boolean }>>([]);
+  const [logisticsBusy, setLogisticsBusy] = useState(false);
+
+  const handleFetchShippingQuotes = async () => {
+    setLogisticsBusy(true);
+    setNotice(null);
+    try {
+      const data = await authFetch('/api/logistics/quote', {
+        method: 'POST',
+        body: JSON.stringify({ originCity: originCity.trim(), destinationCity: destinationCity.trim(), weightKg: Number(weightKg) || 1 }),
+      });
+      setShippingQuotes(data.quotes || []);
+      setNotice({ type: 'ok', text: `Fetched live shipping rates for ${weightKg}kg from ${originCity} to ${destinationCity}.` });
+    } catch (err: unknown) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Failed to fetch shipping rates' });
+    } finally {
+      setLogisticsBusy(false);
+    }
+  };
 
   const loadSecrets = useCallback(async () => {
     try {
@@ -421,7 +447,7 @@ export function WebhooksHubPage() {
   }, [knowledgeQuery, knowledgeCategory, loadKnowledge]);
 
   const selectTab = (
-    tabId: 'overview' | 'debugger' | 'knowledge' | 'viraldashboard' | 'anychat' | 'secrets' | 'inbox',
+    tabId: 'overview' | 'debugger' | 'knowledge' | 'viraldashboard' | 'anychat' | 'logistics' | 'secrets' | 'inbox',
   ) => {
     setActiveTab(tabId);
     setSearchParams(tabId === 'overview' ? {} : { tab: tabId });
@@ -1038,6 +1064,7 @@ export function WebhooksHubPage() {
               { id: 'knowledge', label: 'AI Webhook Knowledge & Copilot' },
               { id: 'viraldashboard', label: 'ViralDashboard' },
               { id: 'anychat', label: 'AnyChat API' },
+              { id: 'logistics', label: 'PUDO & Courier Guy Shipping' },
               { id: 'secrets', label: 'Secrets & Meta Token Login' },
               { id: 'inbox', label: `Delivery Inbox (${logs.length})` },
             ] as const
@@ -1056,6 +1083,161 @@ export function WebhooksHubPage() {
             </button>
           ))}
         </div>
+
+        {/* TAB: PUDO & Courier Guy Shipping & Tracking Webhooks */}
+        {activeTab === 'logistics' && (
+          <div className="space-y-6">
+            <div
+              className="p-5 rounded-xl border space-y-4"
+              style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)' }}
+            >
+              <div>
+                <h2 className="text-base font-semibold flex items-center gap-2" style={{ color: 'var(--color-text)' }}>
+                  <Truck size={18} style={{ color: 'var(--color-accent)' }} />
+                  PUDO &amp; The Courier Guy Live Shipping &amp; Tracking Webhooks
+                </h2>
+                <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+                  Calculate live shipping prices in ZAR using integrated PUDO API (<code className="font-mono">65516682|WtzozCz...</code>) and The Courier Guy API (<code className="font-mono">f3e8e2c6...</code>).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-xs font-medium block mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                    Origin City
+                  </label>
+                  <input
+                    type="text"
+                    value={originCity}
+                    onChange={(e) => setOriginCity(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg text-xs border outline-none"
+                    style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium block mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                    Destination City
+                  </label>
+                  <input
+                    type="text"
+                    value={destinationCity}
+                    onChange={(e) => setDestinationCity(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg text-xs border outline-none"
+                    style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium block mb-1" style={{ color: 'var(--color-text-secondary)' }}>
+                    Weight (kg)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.1"
+                    value={weightKg}
+                    onChange={(e) => setWeightKg(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg text-xs border outline-none"
+                    style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={logisticsBusy}
+                onClick={() => void handleFetchShippingQuotes()}
+                className="py-2.5 px-4 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                style={{ background: 'var(--color-accent)', color: '#fff' }}
+              >
+                {logisticsBusy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                Get Live Shipping Prices
+              </button>
+
+              {shippingQuotes.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t" style={{ borderColor: 'var(--color-border)' }}>
+                  {shippingQuotes.map((q) => (
+                    <div
+                      key={q.provider}
+                      className="p-4 rounded-lg border space-y-2 flex flex-col justify-between"
+                      style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)' }}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                            {q.provider === 'pudo' ? 'PUDO Locker Service' : 'The Courier Guy'}
+                          </span>
+                          <span className="text-sm font-bold" style={{ color: 'var(--color-text)' }}>
+                            R {q.priceZar.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="text-sm font-medium mt-1" style={{ color: 'var(--color-text)' }}>
+                          {q.serviceName}
+                        </div>
+                        <div className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+                          Estimated Delivery: {q.estimatedDays} business day(s)
+                        </div>
+                      </div>
+                      <a
+                        href={q.trackingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs underline inline-flex items-center gap-1 mt-2"
+                        style={{ color: 'var(--color-accent)' }}
+                      >
+                        Tracking Portal <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Webhook URLs Box */}
+              <div className="pt-4 border-t space-y-3" style={{ borderColor: 'var(--color-border)' }}>
+                <div className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>
+                  Tracking Webhooks Setup (Paste into PUDO &amp; Courier Guy Dashboards)
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-medium w-28 shrink-0" style={{ color: 'var(--color-text-secondary)' }}>PUDO Webhook:</span>
+                    <input
+                      type="text"
+                      readOnly
+                      value={`${window.location.origin}/webhooks/pudo/tracking`}
+                      className="flex-1 px-2.5 py-1.5 rounded text-xs font-mono border outline-none"
+                      style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => copyText('pudo-wh', `${window.location.origin}/webhooks/pudo/tracking`)}
+                      className="px-2.5 py-1.5 rounded text-xs border cursor-pointer"
+                      style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }}
+                    >
+                      {copiedKey === 'pudo-wh' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-medium w-28 shrink-0" style={{ color: 'var(--color-text-secondary)' }}>Courier Guy:</span>
+                    <input
+                      type="text"
+                      readOnly
+                      value={`${window.location.origin}/webhooks/courierguy/tracking`}
+                      className="flex-1 px-2.5 py-1.5 rounded text-xs font-mono border outline-none"
+                      style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => copyText('tcg-wh', `${window.location.origin}/webhooks/courierguy/tracking`)}
+                      className="px-2.5 py-1.5 rounded text-xs border cursor-pointer"
+                      style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)', background: 'var(--color-bg)' }}
+                    >
+                      {copiedKey === 'tcg-wh' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* TAB: Secrets & Meta Token Login */}
         {activeTab === 'secrets' && (
