@@ -1,5 +1,6 @@
-import { DollarSign, TrendingDown, Cloud, HardDrive } from 'lucide-react';
+import { Coins, TrendingDown, Cloud, HardDrive } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
+import { formatUsdAsZar, USD_TO_ZAR_RATE } from '../../lib/currency';
 
 const CLOUD_PRICING = [
   { name: 'GPT-5.3', input: 2.00, output: 10.00 },
@@ -14,8 +15,8 @@ export function CostComparison() {
     return (
       <div className="hud-panel p-6">
         <h3 className="hud-label flex items-center gap-2 mb-4">
-          <DollarSign size={12} style={{ color: 'var(--color-success)' }} />
-          Cost Comparison
+          <Coins size={12} style={{ color: 'var(--color-success)' }} />
+          Cost Comparison (ZAR)
         </h3>
         <div className="h-48 flex items-center justify-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>
           <span className="hud-mono">awaiting first inference…</span>
@@ -30,8 +31,8 @@ export function CostComparison() {
   return (
     <div className="hud-panel p-6">
       <h3 className="hud-label flex items-center gap-2 mb-4">
-        <DollarSign size={12} style={{ color: 'var(--color-success)' }} />
-        Cost Comparison*
+        <Coins size={12} style={{ color: 'var(--color-success)' }} />
+        Cost Comparison (ZAR)*
       </h3>
 
       {/* Local stats */}
@@ -50,10 +51,10 @@ export function CostComparison() {
         </div>
         <div className="text-right">
           <div className="text-lg font-semibold" style={{ color: 'var(--color-success)' }}>
-            ${savings.local_cost.toFixed(4)}
+            {formatUsdAsZar(savings.local_cost, { minDecimals: 4, maxDecimals: 4 })}
           </div>
           <div className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
-            electricity only
+            electricity only (ZAR)
           </div>
         </div>
       </div>
@@ -77,12 +78,12 @@ export function CostComparison() {
               </div>
               <div className="text-right">
                 <div className="text-sm font-mono" style={{ color: 'var(--color-text)' }}>
-                  ${cost.toFixed(4)}
+                  {formatUsdAsZar(cost, { minDecimals: 4, maxDecimals: 4 })}
                 </div>
                 {saved > 0 && (
                   <div className="text-[10px] flex items-center gap-0.5 justify-end" style={{ color: 'var(--color-success)' }}>
                     <TrendingDown size={10} />
-                    ${saved.toFixed(4)} saved
+                    {formatUsdAsZar(saved, { minDecimals: 4, maxDecimals: 4 })} saved
                   </div>
                 )}
               </div>
@@ -93,7 +94,7 @@ export function CostComparison() {
 
       <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--color-border)' }}>
         <p className="text-[10px] leading-relaxed" style={{ color: 'var(--color-text-tertiary)' }}>
-          *Savings estimates assume local models (e.g. Qwen, Nemotron, Kimi) produce roughly the same number of tokens per request, on average, as closed-source cloud models.
+          *Displayed in South African Rand (ZAR, indicative R{USD_TO_ZAR_RATE.toFixed(2)}/USD). Savings estimates assume local models produce roughly the same number of tokens per request as closed-source cloud models.
         </p>
       </div>
     </div>

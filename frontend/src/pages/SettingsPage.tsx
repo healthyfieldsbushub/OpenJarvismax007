@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router';
 import {
   Palette,
   Globe,
@@ -13,20 +14,35 @@ import {
   Upload,
   Trash2,
   Mic,
-  Key,
-  Search,
   Brain,
   RefreshCw,
+  Cloud,
+  ExternalLink,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAppStore, type ThemeMode } from '../lib/store';
-import { checkHealth, fetchSpeechHealth, getMemoryStats, getInferenceSource, setInferenceSource, type InferenceSource } from '../lib/api';
+import { ownerFetch } from '../lib/ownerSession';
+import {
+  apiFetch,
+  checkHealth,
+  fetchSpeechHealth,
+  getMemoryStats,
+  getInferenceSource,
+  setInferenceSource,
+  fetchCloudProviders,
+  setCloudProviderRegion,
+  testCloudProvider,
+  fetchModels,
+  type InferenceSource,
+  type CloudProviderStatus,
+} from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
 
 function OllamaModelList() {
   const [models, setModels] = useState<Array<{ name: string; size: number }>>([]);
   useEffect(() => {
-    fetch('http://localhost:11434/api/tags')
-      .then(r => r.json())
+    apiFetch('/api/ollama/tags')
+      .then(r => (r.ok ? r.json() : { models: [] }))
       .then(data => setModels((data.models || []).map((m: any) => ({ name: m.name, size: m.size }))))
       .catch(() => setModels([]));
   }, []);
@@ -41,43 +57,6 @@ function OllamaModelList() {
         </span>
       ))}
     </div>
-  );
-}
-
-function ApiKeyInput({ storageKey, placeholder }: { storageKey: string; placeholder: string }) {
-  const [value, setValue] = useState(() => {
-    try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
-  });
-  const [saved, setSaved] = useState(false);
-  const save = (v: string) => {
-    setValue(v);
-    try { if (v) localStorage.setItem(storageKey, v); else localStorage.removeItem(storageKey); } catch {}
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-  return (
-    <div className="flex items-center gap-2">
-      <input type="password" value={value} onChange={e => save(e.target.value)} placeholder={placeholder}
-        className="w-48 px-2 py-1 rounded text-xs"
-        style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }} />
-      {saved && <span className="text-[10px]" style={{ color: 'var(--color-success)' }}>Saved</span>}
-    </div>
-  );
-}
-
-function CloudProviderStatus({ label, storageKey }: { label: string; storageKey: string }) {
-  const [hasKey, setHasKey] = useState(false);
-  useEffect(() => {
-    try { setHasKey(!!localStorage.getItem(storageKey)); } catch { setHasKey(false); }
-  }, [storageKey]);
-  return (
-    <span className="flex items-center gap-1 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
-      <span style={{
-        width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
-        background: hasKey ? 'var(--color-success)' : 'var(--color-text-tertiary)',
-      }} />
-      {label}
-    </span>
   );
 }
 
@@ -168,6 +147,109 @@ export function SettingsPage() {
   const [customEngine, setCustomEngine] = useState('lmstudio');
   const [customKey, setCustomKey] = useState('');
   const [srcMsg, setSrcMsg] = useState('');
+  const [cloudProviders, setCloudProviders] = useState<CloudProviderStatus[]>([]);
+  const [testingProviderId, setTestingProviderId] = useState<string | null>(null);
+  const [providerMsg, setProviderMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [integrationServices, setIntegrationServices] = useState<
+    Record<string, { configured?: boolean; apiConfigured?: boolean; webhookSecretConfigured?: boolean; envVars?: string[]; receiverPath?: string }>
+  >({});
+
+  useEffect(() => {
+    fetchCloudProviders().then(setCloudProviders).catch(() => {});
+    ownerFetch('/api/integrations/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.services) setIntegrationServices(data.services);
+      })
+      .catch(() => {});
+  }, []);
+
+  const [secretsList, setSecretsList] = useState<Array<{ key: string; configured: boolean; preview: string }>>([]);
+  const [newSecKey, setNewSecKey] = useState('');
+  const [newSecVal, setNewSecVal] = useState('');
+
+  const loadSecretsList = useCallback(async () => {
+    try {
+      const res = await ownerFetch('/api/secrets');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.secrets) setSecretsList(data.secrets);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    void loadSecretsList();
+  }, [loadSecretsList]);
+
+  const handleSaveSec = async () => {
+    if (!newSecKey.trim()) return;
+    try {
+      await ownerFetch('/api/secrets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: newSecKey.trim(), value: newSecVal.trim() }),
+      });
+      setNewSecKey('');
+      setNewSecVal('');
+      await loadSecretsList();
+      showSaved();
+    } catch {}
+  };
+
+  const handleDeleteSec = async (key: string) => {
+    try {
+      await ownerFetch(`/api/secrets/${encodeURIComponent(key)}`, { method: 'DELETE' });
+      await loadSecretsList();
+      showSaved();
+    } catch {}
+  };
+
+  const handleProviderRegionChange = useCallback(async (providerId: string, region: string) => {
+    try {
+      const res = await setCloudProviderRegion(providerId, region);
+      setCloudProviders(res.providers);
+      setProviderMsg((prev) => ({
+        ...prev,
+        [providerId]: { ok: true, text: `Endpoint updated to ${res.baseUrl}` },
+      }));
+      showSaved();
+    } catch (e: any) {
+      setProviderMsg((prev) => ({
+        ...prev,
+        [providerId]: { ok: false, text: e?.message || 'Failed to update region' },
+      }));
+    }
+  }, []);
+
+  const handleProviderTest = useCallback(async (providerId: string) => {
+    setTestingProviderId(providerId);
+    try {
+      const result = await testCloudProvider(providerId);
+      setProviderMsg((prev) => ({
+        ...prev,
+        [providerId]: {
+          ok: result.ok,
+          text: result.ok
+            ? `Connected — ${result.modelCount} models available (${result.latencyMs} ms)`
+            : result.message,
+        },
+      }));
+      const [updatedProviders, updatedModels] = await Promise.all([
+        fetchCloudProviders(),
+        fetchModels(),
+      ]);
+      setCloudProviders(updatedProviders);
+      useAppStore.getState().setModels(updatedModels);
+    } catch (e: any) {
+      setProviderMsg((prev) => ({
+        ...prev,
+        [providerId]: { ok: false, text: e?.message || 'Connection test failed' },
+      }));
+    } finally {
+      setTestingProviderId(null);
+    }
+  }, []);
 
   useEffect(() => {
     getInferenceSource().then((s) => {
@@ -423,36 +505,214 @@ export function SettingsPage() {
               Run <code className="px-1 py-0.5 rounded text-[11px]" style={{ background: 'var(--color-bg-tertiary)' }}>ollama pull &lt;model-name&gt;</code> in your terminal to add more models
             </div>
             <SettingRow label="Cloud providers" description="Green dot means API key is configured">
-              <div className="flex flex-wrap gap-3">
-                <CloudProviderStatus label="OpenAI" storageKey="openjarvis-openai-key" />
-                <CloudProviderStatus label="Anthropic" storageKey="openjarvis-anthropic-key" />
-                <CloudProviderStatus label="Google" storageKey="openjarvis-gemini-key" />
-                <CloudProviderStatus label="OpenRouter" storageKey="openjarvis-openrouter-key" />
+              <div className="flex flex-wrap gap-3 justify-end">
+                {cloudProviders.map((p) => (
+                  <span key={p.id} className="flex items-center gap-1 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                    <span style={{
+                      width: 6, height: 6, borderRadius: '50%', display: 'inline-block',
+                      background: p.configured ? 'var(--color-success)' : 'var(--color-text-tertiary)',
+                    }} />
+                    {p.shortName}
+                  </span>
+                ))}
               </div>
             </SettingRow>
           </Section>
 
-          {/* API Keys */}
-          <Section title="API Keys">
-            <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
-              <ApiKeyInput storageKey="openjarvis-openai-key" placeholder="sk-..." />
-            </SettingRow>
-            <SettingRow label="Anthropic" description="Claude models">
-              <ApiKeyInput storageKey="openjarvis-anthropic-key" placeholder="sk-ant-..." />
-            </SettingRow>
-            <SettingRow label="Google" description="Gemini models">
-              <ApiKeyInput storageKey="openjarvis-gemini-key" placeholder="AI..." />
-            </SettingRow>
-            <SettingRow label="OpenRouter" description="Multi-provider routing">
-              <ApiKeyInput storageKey="openjarvis-openrouter-key" placeholder="sk-or-..." />
-            </SettingRow>
+          {/* Integrated Server-Side Cloud Providers */}
+          <Section title="Cloud Providers (Server-Side Proxy)">
+            <p className="text-xs mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
+              Requests to LongCat AI, Alibaba Cloud Model Studio, 1min.ai, and NVIDIA NIM are proxied through the backend using server environment secrets.
+            </p>
+            <div className="flex flex-col gap-3">
+              {cloudProviders.map((provider) => {
+                const isTesting = testingProviderId === provider.id;
+                const feedback = providerMsg[provider.id];
+                return (
+                  <div
+                    key={provider.id}
+                    className="rounded-lg p-3.5"
+                    style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Cloud
+                            size={14}
+                            style={{ color: provider.configured ? 'var(--color-success)' : 'var(--color-accent)' }}
+                          />
+                          <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+                            {provider.name}
+                          </span>
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded font-mono"
+                            style={{
+                              background: provider.configured
+                                ? 'color-mix(in srgb, var(--color-success) 12%, transparent)'
+                                : 'var(--color-bg-tertiary)',
+                              color: provider.configured ? 'var(--color-success)' : 'var(--color-text-tertiary)',
+                            }}
+                          >
+                            {provider.configured ? `${provider.envKey} active` : `Env: ${provider.envKey}`}
+                          </span>
+                        </div>
+                        <p className="text-xs mt-1" style={{ color: 'var(--color-text-secondary)' }}>
+                          {provider.description}
+                        </p>
+                        <div className="flex items-center gap-3 mt-2 flex-wrap text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                          <code className="px-1.5 py-0.5 rounded" style={{ background: 'var(--color-surface)' }}>
+                            {provider.baseUrl}
+                          </code>
+                          <span>{provider.models.length} models</span>
+                          <a
+                            href={provider.docsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1"
+                            style={{ color: 'var(--color-accent)' }}
+                          >
+                            API Docs <ExternalLink size={11} />
+                          </a>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => handleProviderTest(provider.id)}
+                        disabled={isTesting}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium shrink-0 cursor-pointer"
+                        style={{
+                          background: 'var(--color-surface)',
+                          color: 'var(--color-text)',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      >
+                        <RefreshCw size={12} className={isTesting ? 'animate-spin' : ''} />
+                        {isTesting ? 'Syncing...' : 'Test & Sync'}
+                      </button>
+                    </div>
+
+                    {provider.regions && provider.regions.length > 0 && (
+                      <div className="flex items-center justify-between gap-3 mt-3 pt-2.5" style={{ borderTop: '1px solid var(--color-border-subtle)' }}>
+                        <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                          Endpoint region
+                        </span>
+                        <select
+                          value={provider.region || provider.regions[0].id}
+                          onChange={(e) => handleProviderRegionChange(provider.id, e.target.value)}
+                          className="text-xs px-2.5 py-1 rounded-lg outline-none cursor-pointer"
+                          style={{
+                            background: 'var(--color-surface)',
+                            color: 'var(--color-text)',
+                            border: '1px solid var(--color-border)',
+                          }}
+                        >
+                          {provider.regions.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {feedback && (
+                      <div
+                        className="text-xs mt-2.5 pt-2"
+                        style={{
+                          borderTop: '1px solid var(--color-border-subtle)',
+                          color: feedback.ok ? 'var(--color-success)' : 'var(--color-text-secondary)',
+                        }}
+                      >
+                        {feedback.text}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </Section>
 
-          {/* Tools */}
-          <Section title="Tools">
-            <SettingRow label="Web Search" description="SerpAPI or Tavily key for web search tool">
-              <ApiKeyInput storageKey="openjarvis-search-key" placeholder="API key..." />
-            </SettingRow>
+          {/* Read-only Integration Environment Readiness */}
+          <Section title="Integration Environment Readiness">
+            <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+              <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                Read-only server secret check. Configure environment variables in AI Studio Secrets or Cloud Run; values stay strictly server-side.
+              </p>
+              <div className="flex items-center gap-2 shrink-0 text-xs">
+                <Link to="/apps" className="underline" style={{ color: 'var(--color-accent)' }}>
+                  Installed Apps
+                </Link>
+                <span style={{ color: 'var(--color-text-tertiary)' }}>·</span>
+                <Link to="/webhooks" className="underline" style={{ color: 'var(--color-accent)' }}>
+                  Webhooks Hub
+                </Link>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[
+                { key: 'dialoraWebhook', label: 'Dialora Voice & Webhook', env: 'DIALORA_API_KEY, DIALORA_WEBHOOK_SECRET' },
+                { key: 'classinWebhook', label: 'ClassIn App & MCP', env: 'CLASSIN_SID, CLASSIN_SECRET, CLASSIN_WEBHOOK_SECRET' },
+                { key: 'voov', label: 'VooV Meeting', env: 'VOOV_APP_ID, VOOV_SDK_ID, VOOV_SECRET_ID, VOOV_SECRET_KEY' },
+                { key: 'anychat', label: 'AnyChat.one CRM & Webhook', env: 'ANYCHAT_API_KEY, ANYCHAT_WEBHOOK_SECRET' },
+                { key: 'viralDashboard', label: 'ViralDashboard & Webhook', env: 'VD_API_KEY, VD_WEBHOOK_SECRET' },
+                { key: 'manusWebhook', label: 'Manus AI v2 & Webhook', env: 'MANUS_API_KEY, MANUS_WEBHOOK_PUBLIC_KEY' },
+                { key: 'onemin', label: '1min.AI Studio', env: 'ONEMIN_API_KEY' },
+                { key: 'gemini', label: 'Gemini Subagent & Audio', env: 'GEMINI_API_KEY' },
+                { key: 'proagriMail', label: 'ProAgri Mail (IMAP/SMTP)', env: 'PROAGRISA_MAIL_PASSWORD' },
+                { key: 'telegram', label: 'Telegram Bot', env: 'TELEGRAM_BOT_TOKEN' },
+                { key: 'meta', label: 'Meta Graph OAuth', env: 'META_APP_ID, META_APP_SECRET' },
+                { key: 'tiktok', label: 'TikTok Login Kit v2', env: 'TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET' },
+              ].map((item) => {
+                const svc = integrationServices[item.key];
+                const isReady = Boolean(svc?.configured);
+                const partial =
+                  svc &&
+                  typeof svc.apiConfigured === 'boolean' &&
+                  typeof svc.webhookSecretConfigured === 'boolean' &&
+                  svc.apiConfigured !== svc.webhookSecretConfigured;
+                const dotColor = isReady && !partial
+                  ? 'var(--color-success)'
+                  : partial
+                    ? '#f59e0b'
+                    : 'var(--color-text-tertiary)';
+                const badgeText = !svc
+                  ? 'Checking'
+                  : partial
+                    ? 'Partial'
+                    : isReady
+                      ? 'Active'
+                      : 'Not set';
+                return (
+                  <div
+                    key={item.key}
+                    className="rounded-lg p-3 flex items-start justify-between gap-2"
+                    style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <ShieldCheck size={13} style={{ color: dotColor }} />
+                        <span className="text-xs font-medium truncate" style={{ color: 'var(--color-text)' }}>
+                          {item.label}
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-mono mt-1 break-all" style={{ color: 'var(--color-text-tertiary)' }}>
+                        {(svc?.envVars && svc.envVars.length > 0 ? svc.envVars.join(', ') : item.env)}
+                      </div>
+                    </div>
+                    <span
+                      className="text-[10px] px-1.5 py-0.5 rounded shrink-0 font-medium"
+                      style={{
+                        background: 'var(--color-surface)',
+                        color: dotColor,
+                        border: '1px solid var(--color-border)',
+                      }}
+                    >
+                      {badgeText}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </Section>
 
           {/* Memory */}
@@ -668,6 +928,65 @@ export function SettingsPage() {
                 <Trash2 size={12} /> {confirmClear ? 'Click again to confirm' : 'Clear'}
               </button>
             </SettingRow>
+          </Section>
+
+          {/* Secrets & Credentials Manager */}
+          <Section title="Secrets & Credentials Manager">
+            <p className="text-xs mb-3" style={{ color: 'var(--color-text-secondary)' }}>
+              Add, update, or remove runtime secrets and API keys (e.g. <code className="font-mono">META_APP_ID</code>, <code className="font-mono">ACCESS_TOKEN</code>, <code className="font-mono">NIM_API_KEY</code>, <code className="font-mono">VD_API_KEY</code>).
+            </p>
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Key (e.g. META_APP_SECRET)"
+                  value={newSecKey}
+                  onChange={(e) => setNewSecKey(e.target.value)}
+                  className="flex-1 px-3 py-1.5 rounded-lg text-xs font-mono border outline-none"
+                  style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                />
+                <input
+                  type="password"
+                  placeholder="Value / Token"
+                  value={newSecVal}
+                  onChange={(e) => setNewSecVal(e.target.value)}
+                  className="flex-1 px-3 py-1.5 rounded-lg text-xs font-mono border outline-none"
+                  style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleSaveSec()}
+                  disabled={!newSecKey.trim()}
+                  className="px-4 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  style={{ background: 'var(--color-accent)', color: '#fff' }}
+                >
+                  Save Credential
+                </button>
+              </div>
+
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {secretsList.map((s) => (
+                  <div
+                    key={s.key}
+                    className="px-3 py-2 rounded-lg border flex items-center justify-between text-xs font-mono"
+                    style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)' }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-emerald-400 truncate">{s.key}</span>
+                      <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>({s.preview})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteSec(s.key)}
+                      className="p-1 rounded text-red-400 hover:bg-red-500/10 cursor-pointer shrink-0"
+                      title="Delete Secret"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           </Section>
 
           {/* Updates */}

@@ -1,4 +1,4 @@
-"""Cloud inference engine — OpenAI, Anthropic, Google, and MiniMax API backends."""
+"""Cloud inference engine — OpenAI, Anthropic, Google, MiniMax, LongCat, Alibaba Model Studio, 1min.ai, and NVIDIA NIM backends."""
 
 from __future__ import annotations
 
@@ -48,6 +48,23 @@ PRICING: Dict[str, tuple[float, float]] = {
     "MiniMax-M2.7-highspeed": (0.60, 2.40),
     "MiniMax-M2.5": (0.30, 1.20),
     "MiniMax-M2.5-highspeed": (0.60, 2.40),
+    "longcat/LongCat-2.5": (0.40, 1.60),
+    "longcat/LongCat-2.0": (0.25, 1.00),
+    "dashscope/qwen3-max": (1.20, 4.80),
+    "dashscope/qwen-plus": (0.40, 1.20),
+    "dashscope/qwen-turbo": (0.05, 0.20),
+    "dashscope/qwen3-coder-plus": (0.80, 2.40),
+    "dashscope/qwq-plus": (0.80, 2.40),
+    "1min/gpt-4o-mini": (0.15, 0.60),
+    "1min/gpt-4o": (2.50, 10.00),
+    "1min/claude-sonnet-4-5": (3.00, 15.00),
+    "1min/deepseek-chat": (0.27, 1.10),
+    "1min/gemini-2.5-flash": (0.30, 2.50),
+    "nvidia/deepseek-ai/deepseek-r1": (0.55, 2.19),
+    "nvidia/meta/llama-3.3-70b-instruct": (0.40, 0.80),
+    "nvidia/nvidia/llama-3.3-nemotron-super-49b-v1.5": (0.35, 0.70),
+    "nvidia/qwen/qwen3-235b-a22b": (0.60, 2.40),
+    "nvidia/mistralai/mistral-large-2-instruct": (2.00, 6.00),
 }
 
 # Well-known model IDs per provider
@@ -106,6 +123,42 @@ _CODEX_MODELS = [
     "codex/gpt-5-mini-2025-08-07",
 ]
 
+_LONGCAT_MODELS = [
+    "longcat/LongCat-2.5",
+    "longcat/LongCat-2.0",
+]
+
+_DASHSCOPE_REGION_URLS: Dict[str, str] = {
+    "intl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "us": "https://dashscope-us.aliyuncs.com/compatible-mode/v1",
+    "hk": "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1",
+    "cn": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+}
+
+_DASHSCOPE_MODELS = [
+    "dashscope/qwen3-max",
+    "dashscope/qwen-plus",
+    "dashscope/qwen-turbo",
+    "dashscope/qwen3-coder-plus",
+    "dashscope/qwq-plus",
+]
+
+_ONEMIN_MODELS = [
+    "1min/gpt-4o-mini",
+    "1min/gpt-4o",
+    "1min/claude-sonnet-4-5",
+    "1min/deepseek-chat",
+    "1min/gemini-2.5-flash",
+]
+
+_NVIDIA_MODELS = [
+    "nvidia/deepseek-ai/deepseek-r1",
+    "nvidia/meta/llama-3.3-70b-instruct",
+    "nvidia/nvidia/llama-3.3-nemotron-super-49b-v1.5",
+    "nvidia/qwen/qwen3-235b-a22b",
+    "nvidia/mistralai/mistral-large-2-instruct",
+]
+
 
 def _is_minimax_model(model: str) -> bool:
     return model.lower().startswith("minimax")
@@ -119,12 +172,38 @@ def _is_codex_model(model: str) -> bool:
     return model.startswith("codex/")
 
 
+def _is_longcat_model(model: str) -> bool:
+    return model.startswith("longcat/") or model.startswith("LongCat-")
+
+
+def _is_dashscope_model(model: str) -> bool:
+    return model.startswith("dashscope/")
+
+
+def _is_onemin_model(model: str) -> bool:
+    return model.startswith("1min/")
+
+
+def _is_nvidia_model(model: str) -> bool:
+    return model.startswith("nvidia/")
+
+
+def _is_prefixed_gateway_model(model: str) -> bool:
+    return (
+        _is_openrouter_model(model)
+        or _is_longcat_model(model)
+        or _is_dashscope_model(model)
+        or _is_onemin_model(model)
+        or _is_nvidia_model(model)
+    )
+
+
 def _is_anthropic_model(model: str) -> bool:
-    return "claude" in model.lower() and not _is_openrouter_model(model)
+    return "claude" in model.lower() and not _is_prefixed_gateway_model(model)
 
 
 def _is_google_model(model: str) -> bool:
-    return "gemini" in model.lower() and not _is_openrouter_model(model)
+    return "gemini" in model.lower() and not _is_prefixed_gateway_model(model)
 
 
 def _is_openai_reasoning_model(model: str) -> bool:
@@ -281,6 +360,10 @@ class CloudEngine(InferenceEngine):
         self._openrouter_client: Any = None
         self._minimax_client: Any = None
         self._codex_client: Any = None
+        self._longcat_client: Any = None
+        self._dashscope_client: Any = None
+        self._onemin_client: Any = None
+        self._nvidia_client: Any = None
         # Gemini thought_signatures: tool_call_id -> signature bytes
         self._thought_sigs: Dict[str, bytes] = {}
         self._init_clients()
@@ -347,6 +430,54 @@ class CloudEngine(InferenceEngine):
                 "token": codex_token,
                 "url": codex_url,
             }
+        longcat_key = os.environ.get("LONGCAT_API_KEY")
+        if longcat_key:
+            try:
+                import openai
+
+                self._longcat_client = openai.OpenAI(
+                    base_url="https://api.longcat.chat/openai/v1",
+                    api_key=longcat_key,
+                )
+            except ImportError:
+                pass
+        dashscope_key = os.environ.get("DASHSCOPE_API_KEY")
+        if dashscope_key:
+            try:
+                import openai
+
+                region = os.environ.get("DASHSCOPE_REGION", "intl").strip().lower()
+                dashscope_url = _DASHSCOPE_REGION_URLS.get(
+                    region, _DASHSCOPE_REGION_URLS["intl"]
+                )
+                self._dashscope_client = openai.OpenAI(
+                    base_url=dashscope_url,
+                    api_key=dashscope_key,
+                )
+            except ImportError:
+                pass
+        onemin_key = os.environ.get("ONEMIN_API_KEY")
+        if onemin_key:
+            try:
+                import openai
+
+                self._onemin_client = openai.OpenAI(
+                    base_url="https://api.1min.ai/openai/v1",
+                    api_key=onemin_key,
+                )
+            except ImportError:
+                pass
+        nvidia_key = os.environ.get("NVIDIA_API_KEY")
+        if nvidia_key:
+            try:
+                import openai
+
+                self._nvidia_client = openai.OpenAI(
+                    base_url="https://integrate.api.nvidia.com/v1",
+                    api_key=nvidia_key,
+                )
+            except ImportError:
+                pass
 
     def _prepare_anthropic_messages(
         self,
@@ -965,6 +1096,105 @@ class CloudEngine(InferenceEngine):
             ]
         return result
 
+    def _resolve_openai_compat(self, model: str) -> Tuple[Any, str, str]:
+        """Resolve (client, upstream_model, provider_label) for OpenAI-compatible gateways."""
+        if _is_longcat_model(model):
+            if self._longcat_client is None:
+                raise EngineConnectionError(
+                    "LongCat client not available — set LONGCAT_API_KEY"
+                )
+            return self._longcat_client, model.removeprefix("longcat/"), "LongCat"
+        if _is_dashscope_model(model):
+            if self._dashscope_client is None:
+                raise EngineConnectionError(
+                    "Alibaba Cloud Model Studio client not available — set DASHSCOPE_API_KEY"
+                )
+            return self._dashscope_client, model.removeprefix("dashscope/"), "Alibaba Model Studio"
+        if _is_onemin_model(model):
+            if self._onemin_client is None:
+                raise EngineConnectionError(
+                    "1min.ai client not available — set ONEMIN_API_KEY"
+                )
+            return self._onemin_client, model.removeprefix("1min/"), "1min.ai"
+        if _is_nvidia_model(model):
+            if self._nvidia_client is None:
+                raise EngineConnectionError(
+                    "NVIDIA NIM client not available — set NVIDIA_API_KEY"
+                )
+            return self._nvidia_client, model.removeprefix("nvidia/"), "NVIDIA NIM"
+        raise EngineConnectionError(f"Unsupported cloud provider model: {model}")
+
+    def _generate_openai_compat(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        client, actual_model, _ = self._resolve_openai_compat(model)
+        kwargs.pop("response_format", None)
+        create_kwargs: Dict[str, Any] = {
+            "model": actual_model,
+            "messages": messages_to_dicts(messages),
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            **kwargs,
+        }
+        t0 = time.monotonic()
+        resp = client.chat.completions.create(**create_kwargs)
+        elapsed = time.monotonic() - t0
+        choice = resp.choices[0]
+        usage = resp.usage
+        prompt_tokens = usage.prompt_tokens if usage else 0
+        completion_tokens = usage.completion_tokens if usage else 0
+        result: Dict[str, Any] = {
+            "content": choice.message.content or "",
+            "usage": {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": (usage.total_tokens if usage else 0),
+            },
+            "model": resp.model or model,
+            "finish_reason": choice.finish_reason or "stop",
+            "cost_usd": estimate_cost(model, prompt_tokens, completion_tokens),
+            "ttft": elapsed,
+        }
+        if hasattr(choice.message, "tool_calls") and choice.message.tool_calls:
+            result["tool_calls"] = [
+                {
+                    "id": tc.id,
+                    "name": tc.function.name,
+                    "arguments": tc.function.arguments,
+                }
+                for tc in choice.message.tool_calls
+            ]
+        return result
+
+    async def _stream_openai_compat(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: str,
+        temperature: float,
+        max_tokens: int,
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        client, actual_model, _ = self._resolve_openai_compat(model)
+        create_kwargs: Dict[str, Any] = {
+            "model": actual_model,
+            "messages": messages_to_dicts(messages),
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "stream": True,
+        }
+        resp = client.chat.completions.create(**create_kwargs)
+        for chunk in resp:
+            delta = chunk.choices[0].delta if chunk.choices else None
+            if delta and delta.content:
+                yield delta.content
+
     def generate(
         self,
         messages: Sequence[Message],
@@ -982,6 +1212,13 @@ class CloudEngine(InferenceEngine):
         )
         if _is_codex_model(model):
             return self._generate_codex(messages, **kw)
+        if (
+            _is_longcat_model(model)
+            or _is_dashscope_model(model)
+            or _is_onemin_model(model)
+            or _is_nvidia_model(model)
+        ):
+            return self._generate_openai_compat(messages, **kw)
         if _is_openrouter_model(model):
             return self._generate_openrouter(messages, **kw)
         if _is_minimax_model(model):
@@ -1009,6 +1246,14 @@ class CloudEngine(InferenceEngine):
         )
         if _is_codex_model(model):
             async for token in self._stream_codex(messages, **kw):
+                yield token
+        elif (
+            _is_longcat_model(model)
+            or _is_dashscope_model(model)
+            or _is_onemin_model(model)
+            or _is_nvidia_model(model)
+        ):
+            async for token in self._stream_openai_compat(messages, **kw):
                 yield token
         elif _is_openrouter_model(model):
             async for token in self._stream_openrouter(messages, **kw):
@@ -1253,12 +1498,27 @@ class CloudEngine(InferenceEngine):
             ):
                 yield chunk
             return
-        if _is_openrouter_model(model):
+        if (
+            _is_longcat_model(model)
+            or _is_dashscope_model(model)
+            or _is_onemin_model(model)
+            or _is_nvidia_model(model)
+        ):
+            client, actual_model, _ = self._resolve_openai_compat(model)
+            create_kwargs: Dict[str, Any] = {
+                "model": actual_model,
+                "messages": messages_to_dicts(messages),
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+                "stream": True,
+                **kwargs,
+            }
+        elif _is_openrouter_model(model):
             client = self._openrouter_client
             if client is None:
                 raise EngineConnectionError("OpenRouter client not available")
             actual_model = model.removeprefix("openrouter/")
-            create_kwargs: Dict[str, Any] = {
+            create_kwargs = {
                 "model": actual_model,
                 "messages": messages_to_dicts(messages),
                 "max_tokens": max_tokens,
@@ -1448,6 +1708,14 @@ class CloudEngine(InferenceEngine):
             models.extend(_MINIMAX_MODELS)
         if self._codex_client is not None:
             models.extend(_CODEX_MODELS)
+        if self._longcat_client is not None:
+            models.extend(_LONGCAT_MODELS)
+        if self._dashscope_client is not None:
+            models.extend(_DASHSCOPE_MODELS)
+        if self._onemin_client is not None:
+            models.extend(_ONEMIN_MODELS)
+        if self._nvidia_client is not None:
+            models.extend(_NVIDIA_MODELS)
         return models
 
     def health(self) -> bool:
@@ -1458,6 +1726,10 @@ class CloudEngine(InferenceEngine):
             or self._openrouter_client is not None
             or self._minimax_client is not None
             or self._codex_client is not None
+            or self._longcat_client is not None
+            or self._dashscope_client is not None
+            or self._onemin_client is not None
+            or self._nvidia_client is not None
         )
 
     def close(self) -> None:
@@ -1481,6 +1753,17 @@ class CloudEngine(InferenceEngine):
             self._minimax_client = None
         if self._codex_client is not None:
             self._codex_client = None
+        for attr in (
+            "_longcat_client",
+            "_dashscope_client",
+            "_onemin_client",
+            "_nvidia_client",
+        ):
+            client = getattr(self, attr, None)
+            if client is not None:
+                if hasattr(client, "close"):
+                    client.close()
+                setattr(self, attr, None)
 
 
 __all__ = ["CloudEngine", "PRICING", "_annotate_anthropic_cache", "estimate_cost"]

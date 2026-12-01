@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { getBase } from './api';
+import { getOwnerSessionToken } from './ownerSession';
 
 export interface AgentEvent {
   type: string;
@@ -16,10 +17,13 @@ function buildWsUrl(agentId?: string): string {
     const loc = window.location;
     origin = `${loc.protocol === 'https:' ? 'wss:' : 'ws:'}//${loc.host}`;
   }
+  const params = new URLSearchParams();
+  if (agentId) params.set('agent_id', agentId);
+  const ownerToken = getOwnerSessionToken();
+  if (ownerToken) params.set('token', ownerToken);
+  const qs = params.toString();
   const path = '/v1/agents/events';
-  return agentId
-    ? `${origin}${path}?agent_id=${encodeURIComponent(agentId)}`
-    : `${origin}${path}`;
+  return qs ? `${origin}${path}?${qs}` : `${origin}${path}`;
 }
 
 /**

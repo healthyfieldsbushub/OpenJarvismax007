@@ -1,0 +1,6 @@
+{
+  "name": "OpenJarvis",
+  "description": "On-device AI assistant, agent orchestration, telemetry, and knowledge workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

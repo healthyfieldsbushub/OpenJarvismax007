@@ -17,9 +17,26 @@ import {
   Loader2,
   ScrollText,
   Database,
+  MapPin,
+  Briefcase,
+  BookOpen,
+  Mail,
+  PhoneCall,
+  GraduationCap,
+  QrCode,
+  Webhook,
+  Globe,
+  Share2,
+  HardDrive,
+  Sparkles,
+  Workflow,
+  LayoutGrid,
+  Lock,
+  Network,
 } from 'lucide-react';
 import { ConversationList } from './ConversationList';
 import { useAppStore } from '../../lib/store';
+import { useOwnerAuth } from '../../lib/ownerAuth';
 
 export function Sidebar() {
   const navigate = useNavigate();
@@ -37,6 +54,7 @@ export function Sidebar() {
 
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const { logout } = useOwnerAuth();
 
   const ThemeIcon = settings.theme === 'light' ? Sun : settings.theme === 'dark' ? Moon : Monitor;
   const nextTheme = settings.theme === 'light' ? 'dark' : settings.theme === 'dark' ? 'system' : 'light';
@@ -54,7 +72,23 @@ export function Sidebar() {
 
   const navItems = [
     { path: '/', icon: MessageSquare, label: 'Chat' },
-    { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
+    { path: '/apps', icon: LayoutGrid, label: 'Installed Apps' },
+    { path: '/jarvis-social', icon: Sparkles, label: 'Jarvis Social' },
+    { path: '/manus', icon: Workflow, label: 'Manus AI & Webhook' },
+    { path: '/subagents', icon: Cpu, label: 'Subagents Studio' },
+    { path: '/ruflo', icon: Network, label: 'Ruflo & Cognee' },
+    { path: '/dashboard', icon: BarChart3, label: 'Dashboard (ZAR)' },
+    { path: '/knowledge-bases', icon: BookOpen, label: 'Knowledge Bases' },
+    { path: '/workspace', icon: Briefcase, label: 'Google Workspace' },
+    { path: '/proagrisa-mail', icon: Mail, label: 'ProAgri Mail' },
+    { path: '/dialora', icon: PhoneCall, label: 'Dialora Voice AI' },
+    { path: '/education', icon: GraduationCap, label: 'ClassIn App & MCP' },
+    { path: '/channels', icon: QrCode, label: 'WhatsApp & Telegram' },
+    { path: '/webhooks', icon: Webhook, label: 'Webhooks & AnyChat' },
+    { path: '/browser', icon: Globe, label: 'Jarvis Browser' },
+    { path: '/social-auth', icon: Share2, label: 'Meta & TikTok Auth' },
+    { path: '/backup', icon: HardDrive, label: 'Drive Backup' },
+    { path: '/maps', icon: MapPin, label: 'Maps & Routes' },
     { path: '/data-sources', icon: Database, label: 'Data Sources' },
     { path: '/agents', icon: Bot, label: 'Agents' },
     { path: '/logs', icon: ScrollText, label: 'Logs' },
@@ -123,6 +157,17 @@ export function Sidebar() {
               >
                 <Plus size={18} />
               </button>
+              <button
+                onClick={() => void logout()}
+                className="p-2 rounded-lg transition-colors cursor-pointer"
+                style={{ color: 'var(--color-text-secondary)' }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-bg-tertiary)')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                title="Lock workspace"
+                aria-label="Lock workspace"
+              >
+                <Lock size={15} />
+              </button>
             </div>
           </div>
 
@@ -187,12 +232,12 @@ export function Sidebar() {
           </div>
 
           {/* Conversation list */}
-          <div className="flex-1 overflow-y-auto px-2">
+          <div className="flex-1 min-h-[120px] overflow-y-auto px-2">
             <ConversationList searchQuery={searchQuery} />
           </div>
 
           {/* Bottom nav */}
-          <nav className="px-2 pb-3 pt-2 flex flex-col gap-0.5" style={{ borderTop: '1px solid var(--color-border)' }}>
+          <nav className="px-2 pb-3 pt-2 flex flex-col gap-0.5 max-h-[48vh] overflow-y-auto shrink-0" style={{ borderTop: '1px solid var(--color-border)' }}>
             {navItems.map((item) => {
               const isActive = location.pathname === item.path;
               return (

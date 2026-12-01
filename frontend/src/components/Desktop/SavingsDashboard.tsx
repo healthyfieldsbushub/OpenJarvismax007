@@ -231,11 +231,12 @@ const PROVIDER_COLORS: Record<string, string> = {
 // ---------------------------------------------------------------------------
 
 function fmtDollar(n: number): string {
-  if (n >= 1000) return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (n >= 1) return '$' + n.toFixed(2);
-  if (n >= 0.01) return '$' + n.toFixed(3);
-  if (n > 0) return '$' + n.toFixed(4);
-  return '$0.00';
+  const zar = n * 18.5;
+  if (zar >= 1000) return 'R ' + zar.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (zar >= 1) return 'R ' + zar.toFixed(2);
+  if (zar >= 0.01) return 'R ' + zar.toFixed(3);
+  if (zar > 0) return 'R ' + zar.toFixed(4);
+  return 'R 0.00';
 }
 
 function fmtDuration(hours: number): string {

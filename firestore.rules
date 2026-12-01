@@ -1,0 +1,445 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(allowed) {
+      return request.resource.data.keys().hasOnly(allowed);
+    }
+
+    function hasRequiredFields(required) {
+      return request.resource.data.keys().hasAll(required);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(field, maxLen) {
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is string && request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidUserProfile(userId) {
+      return hasOnlyAllowedFields(['uid', 'email', 'displayName', 'currency', 'createdAt', 'updatedAt'])
+        && hasRequiredFields(['uid', 'email', 'currency', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.email, 254)
+        && isOptionalString('displayName', 120)
+        && isNonEmptyString(request.resource.data.currency, 8)
+        && isNonEmptyString(request.resource.data.createdAt, 64)
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    function isValidSavedPlace(userId) {
+      return hasOnlyAllowedFields(['uid', 'name', 'address', 'placeId', 'lat', 'lng', 'notes', 'createdAt'])
+        && hasRequiredFields(['uid', 'name', 'lat', 'lng', 'createdAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.name, 200)
+        && isOptionalString('address', 400)
+        && isOptionalString('placeId', 200)
+        && isOptionalString('notes', 2000)
+        && request.resource.data.lat is number
+        && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number
+        && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && isNonEmptyString(request.resource.data.createdAt, 64);
+    }
+
+    function isValidWorkspaceNote(userId) {
+      return hasOnlyAllowedFields(['uid', 'title', 'content', 'category', 'amountZar', 'createdAt', 'updatedAt'])
+        && hasRequiredFields(['uid', 'title', 'content', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.title, 200)
+        && request.resource.data.content is string && request.resource.data.content.size() <= 10000
+        && isOptionalString('category', 60)
+        && (!('amountZar' in request.resource.data)
+          || (request.resource.data.amountZar is number
+            && request.resource.data.amountZar >= -1000000000
+            && request.resource.data.amountZar <= 1000000000))
+        && isNonEmptyString(request.resource.data.createdAt, 64)
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    function isValidKnowledgeBaseSource(userId) {
+      return hasOnlyAllowedFields(['uid', 'url', 'domain', 'title', 'summary', 'status', 'chunkCount', 'createdAt', 'updatedAt'])
+        && hasRequiredFields(['uid', 'url', 'domain', 'title', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.url, 500)
+        && request.resource.data.url.matches('^https?://.*')
+        && isNonEmptyString(request.resource.data.domain, 253)
+        && isNonEmptyString(request.resource.data.title, 200)
+        && isOptionalString('summary', 2000)
+        && request.resource.data.status in ['ready', 'pending', 'synced', 'error']
+        && (!('chunkCount' in request.resource.data)
+          || (request.resource.data.chunkCount is number
+            && request.resource.data.chunkCount >= 0
+            && request.resource.data.chunkCount <= 10000))
+        && isNonEmptyString(request.resource.data.createdAt, 64)
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    function isValidSocialAgentConfig(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'agentId', 'name', 'role', 'platform', 'countryCode', 'countryConfirmed',
+          'accountHandle', 'viralDashboardAccountId', 'viralDashboardBrandId', 'currency',
+          'language', 'timezone', 'phone', 'city', 'status', 'updatedAt'
+        ])
+        && hasRequiredFields(['uid', 'agentId', 'name', 'role', 'platform', 'countryCode', 'status', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.agentId, 80)
+        && isNonEmptyString(request.resource.data.name, 160)
+        && request.resource.data.role in ['posting', 'monitor', 'engagement']
+        && isNonEmptyString(request.resource.data.platform, 40)
+        && isNonEmptyString(request.resource.data.countryCode, 12)
+        && (!('countryConfirmed' in request.resource.data) || request.resource.data.countryConfirmed is bool)
+        && isOptionalString('accountHandle', 160)
+        && isOptionalString('viralDashboardAccountId', 120)
+        && isOptionalString('viralDashboardBrandId', 120)
+        && isOptionalString('currency', 16)
+        && isOptionalString('language', 24)
+        && isOptionalString('timezone', 64)
+        && isOptionalString('phone', 40)
+        && isOptionalString('city', 120)
+        && request.resource.data.status in ['active', 'paused', 'attention']
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    function isValidSocialPost(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'agentId', 'platform', 'account', 'country', 'slotLabel', 'title',
+          'content', 'scheduledAt', 'status', 'externalPostId', 'url', 'retries', 'createdAt', 'updatedAt'
+        ])
+        && hasRequiredFields(['uid', 'agentId', 'platform', 'account', 'country', 'content', 'scheduledAt', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.agentId, 80)
+        && isNonEmptyString(request.resource.data.platform, 40)
+        && isNonEmptyString(request.resource.data.account, 160)
+        && isNonEmptyString(request.resource.data.country, 40)
+        && isOptionalString('slotLabel', 32)
+        && isOptionalString('title', 200)
+        && isNonEmptyString(request.resource.data.content, 6000)
+        && isNonEmptyString(request.resource.data.scheduledAt, 64)
+        && request.resource.data.status in ['draft', 'scheduled', 'publishing', 'published', 'failed', 'retried']
+        && isOptionalString('externalPostId', 160)
+        && isOptionalString('url', 500)
+        && (!('retries' in request.resource.data)
+          || (request.resource.data.retries is number && request.resource.data.retries >= 0 && request.resource.data.retries <= 5))
+        && isNonEmptyString(request.resource.data.createdAt, 64)
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    function isValidSocialInboxItem(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'channel', 'sourceLabel', 'country', 'customerName', 'contact',
+          'question', 'suggestedReply', 'sentReply', 'status', 'escalated', 'escalationReason',
+          'createdAt', 'updatedAt'
+        ])
+        && hasRequiredFields(['uid', 'channel', 'country', 'question', 'status', 'escalated', 'createdAt', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.channel, 40)
+        && isOptionalString('sourceLabel', 80)
+        && isNonEmptyString(request.resource.data.country, 40)
+        && isOptionalString('customerName', 160)
+        && isOptionalString('contact', 200)
+        && isNonEmptyString(request.resource.data.question, 4000)
+        && isOptionalString('suggestedReply', 4000)
+        && isOptionalString('sentReply', 4000)
+        && request.resource.data.status in ['open', 'replied', 'escalated', 'resolved']
+        && request.resource.data.escalated is bool
+        && isOptionalString('escalationReason', 400)
+        && isNonEmptyString(request.resource.data.createdAt, 64)
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    function isValidSocialMonitorLog(userId) {
+      return hasOnlyAllowedFields(['uid', 'severity', 'category', 'country', 'summary', 'createdAt'])
+        && hasRequiredFields(['uid', 'severity', 'category', 'summary', 'createdAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.severity in ['info', 'warning', 'critical']
+        && isNonEmptyString(request.resource.data.category, 64)
+        && isOptionalString('country', 40)
+        && isNonEmptyString(request.resource.data.summary, 2000)
+        && isNonEmptyString(request.resource.data.createdAt, 64);
+    }
+
+    function isValidManusWebhookEvent(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'eventId', 'eventType', 'taskId', 'taskTitle', 'verified', 'timestamp', 'rawPayloadJson', 'receivedAt'
+        ])
+        && hasRequiredFields(['uid', 'eventId', 'eventType', 'verified', 'rawPayloadJson', 'receivedAt'])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.eventId, 160)
+        && isNonEmptyString(request.resource.data.eventType, 80)
+        && isOptionalString('taskId', 160)
+        && isOptionalString('taskTitle', 300)
+        && request.resource.data.verified is bool
+        && isOptionalString('timestamp', 40)
+        && isNonEmptyString(request.resource.data.rawPayloadJson, 12000)
+        && isNonEmptyString(request.resource.data.receivedAt, 64);
+    }
+
+    function isValidSubagentBuildRun(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'runId', 'taskType', 'mode', 'prompt',
+          'longcatModel', 'longcatStatus', 'longcatContent',
+          'nvidiaModel', 'nvidiaStatus', 'nvidiaContent',
+          'geminiModel', 'geminiStatus', 'geminiContent',
+          'synthesisModel', 'synthesisContent',
+          'totalLatencyMs', 'knowledgeMatchesCount', 'delegatedActionsSummary',
+          'createdAt'
+        ])
+        && hasRequiredFields([
+          'uid', 'runId', 'mode', 'prompt',
+          'longcatModel', 'nvidiaModel', 'synthesisContent', 'createdAt'
+        ])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.runId, 80)
+        && isOptionalString('taskType', 64)
+        && request.resource.data.mode in ['chained', 'parallel']
+        && isNonEmptyString(request.resource.data.prompt, 8000)
+        && isNonEmptyString(request.resource.data.longcatModel, 120)
+        && isOptionalString('longcatStatus', 32)
+        && isOptionalString('longcatContent', 20000)
+        && isNonEmptyString(request.resource.data.nvidiaModel, 120)
+        && isOptionalString('nvidiaStatus', 32)
+        && isOptionalString('nvidiaContent', 20000)
+        && isOptionalString('geminiModel', 120)
+        && isOptionalString('geminiStatus', 32)
+        && isOptionalString('geminiContent', 20000)
+        && isOptionalString('synthesisModel', 160)
+        && isNonEmptyString(request.resource.data.synthesisContent, 25000)
+        && (!('totalLatencyMs' in request.resource.data)
+          || (request.resource.data.totalLatencyMs is number
+            && request.resource.data.totalLatencyMs >= 0
+            && request.resource.data.totalLatencyMs <= 600000))
+        && (!('knowledgeMatchesCount' in request.resource.data)
+          || (request.resource.data.knowledgeMatchesCount is number
+            && request.resource.data.knowledgeMatchesCount >= 0
+            && request.resource.data.knowledgeMatchesCount <= 100))
+        && isOptionalString('delegatedActionsSummary', 2000)
+        && isNonEmptyString(request.resource.data.createdAt, 64);
+    }
+
+    function isValidCogneeMemory(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'id', 'dataset', 'title', 'sourceType', 'sourceUrl',
+          'content', 'contentHash', 'summary', 'status',
+          'entitiesJson', 'relationsJson', 'createdAt', 'updatedAt'
+        ])
+        && hasRequiredFields([
+          'uid', 'id', 'dataset', 'title', 'sourceType', 'content', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.id, 80)
+        && isNonEmptyString(request.resource.data.dataset, 64)
+        && isNonEmptyString(request.resource.data.title, 180)
+        && request.resource.data.sourceType in ['text', 'url', 'agent', 'api']
+        && isOptionalString('sourceUrl', 400)
+        && isNonEmptyString(request.resource.data.content, 20000)
+        && isOptionalString('contentHash', 64)
+        && isOptionalString('summary', 2000)
+        && request.resource.data.status in ['added', 'cognified', 'error']
+        && isOptionalString('entitiesJson', 12000)
+        && isOptionalString('relationsJson', 12000)
+        && isNonEmptyString(request.resource.data.createdAt, 64)
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    function isValidRufloRun(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'id', 'topology', 'objective', 'workersUsedJson',
+          'cogneeMatchesUsed', 'savedMemoryId', 'totalLatencyMs', 'sonaScore',
+          'workerTracesJson', 'consensusOutput', 'createdAt'
+        ])
+        && hasRequiredFields([
+          'uid', 'id', 'topology', 'objective', 'consensusOutput', 'createdAt'
+        ])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.id, 80)
+        && request.resource.data.topology in ['hierarchical', 'mesh', 'pipeline']
+        && isNonEmptyString(request.resource.data.objective, 6000)
+        && isOptionalString('workersUsedJson', 500)
+        && (!('cogneeMatchesUsed' in request.resource.data)
+          || (request.resource.data.cogneeMatchesUsed is number
+            && request.resource.data.cogneeMatchesUsed >= 0
+            && request.resource.data.cogneeMatchesUsed <= 500))
+        && isOptionalString('savedMemoryId', 80)
+        && (!('totalLatencyMs' in request.resource.data)
+          || (request.resource.data.totalLatencyMs is number
+            && request.resource.data.totalLatencyMs >= 0
+            && request.resource.data.totalLatencyMs <= 600000))
+        && (!('sonaScore' in request.resource.data)
+          || (request.resource.data.sonaScore is number
+            && request.resource.data.sonaScore >= 0
+            && request.resource.data.sonaScore <= 100))
+        && isOptionalString('workerTracesJson', 25000)
+        && isNonEmptyString(request.resource.data.consensusOutput, 25000)
+        && isNonEmptyString(request.resource.data.createdAt, 64);
+    }
+
+    function isValidApiConnector(userId) {
+      return hasOnlyAllowedFields([
+          'uid', 'id', 'name', 'baseUrl', 'description',
+          'authType', 'authHeaderName', 'secretEnvVar', 'endpointsJson',
+          'createdAt', 'updatedAt'
+        ])
+        && hasRequiredFields([
+          'uid', 'id', 'name', 'baseUrl', 'authType', 'authHeaderName', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && isNonEmptyString(request.resource.data.id, 80)
+        && isNonEmptyString(request.resource.data.name, 120)
+        && isNonEmptyString(request.resource.data.baseUrl, 400)
+        && request.resource.data.baseUrl.matches('^https?://.*')
+        && isOptionalString('description', 400)
+        && request.resource.data.authType in ['none', 'bearer', 'api-key-header', 'query-param', 'basic']
+        && isNonEmptyString(request.resource.data.authHeaderName, 64)
+        && isOptionalString('secretEnvVar', 64)
+        && isOptionalString('endpointsJson', 20000)
+        && isNonEmptyString(request.resource.data.createdAt, 64)
+        && isNonEmptyString(request.resource.data.updatedAt, 64);
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(userId);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+
+      match /savedPlaces/{placeId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSavedPlace(userId);
+        allow update: if isOwner(userId)
+          && isValidSavedPlace(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /workspaceNotes/{noteId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWorkspaceNote(userId);
+        allow update: if isOwner(userId)
+          && isValidWorkspaceNote(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /knowledgeBases/{kbId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidKnowledgeBaseSource(userId);
+        allow update: if isOwner(userId)
+          && isValidKnowledgeBaseSource(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /socialAgents/{agentId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSocialAgentConfig(userId);
+        allow update: if isOwner(userId)
+          && isValidSocialAgentConfig(userId)
+          && request.resource.data.uid == resource.data.uid;
+        allow delete: if isOwner(userId);
+      }
+
+      match /socialPosts/{postId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSocialPost(userId);
+        allow update: if isOwner(userId)
+          && isValidSocialPost(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /socialInbox/{itemId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSocialInboxItem(userId);
+        allow update: if isOwner(userId)
+          && isValidSocialInboxItem(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /socialMonitorLogs/{logId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSocialMonitorLog(userId);
+        allow update: if isOwner(userId)
+          && isValidSocialMonitorLog(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /manus_events/{eventId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidManusWebhookEvent(userId);
+        allow update: if isOwner(userId)
+          && isValidManusWebhookEvent(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.receivedAt == resource.data.receivedAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /subagentRuns/{runId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSubagentBuildRun(userId);
+        allow update: if isOwner(userId)
+          && isValidSubagentBuildRun(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /cogneeMemories/{memoryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCogneeMemory(userId);
+        allow update: if isOwner(userId)
+          && isValidCogneeMemory(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /rufloRuns/{runId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidRufloRun(userId);
+        allow update: if isOwner(userId)
+          && isValidRufloRun(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+
+      match /apiConnectors/{connectorId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidApiConnector(userId);
+        allow update: if isOwner(userId)
+          && isValidApiConnector(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

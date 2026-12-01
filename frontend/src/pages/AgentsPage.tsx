@@ -2741,12 +2741,14 @@ function SendBlueWizard({
             <span style={{ background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>1</span>
             <span style={{ fontSize: 12, fontWeight: 600 }}>Create a SendBlue account</span>
           </div>
-          <button
-            onClick={() => window.open('https://dashboard.sendblue.com/company-signup', '_blank')}
-            style={{ ...btnPrimary, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}
+          <a
+            href="https://dashboard.sendblue.com/company-signup"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ ...btnPrimary, marginBottom: 14, display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none' }}
           >
             Open SendBlue signup {'\u2192'}
-          </button>
+          </a>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <span style={{ background: 'var(--color-accent-purple)', color: 'var(--color-on-accent)', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>2</span>

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Routes, Route } from 'react-router';
+import { Routes, Route, useLocation, useNavigate } from 'react-router';
 import { Layout } from './components/Layout';
 import { ChatPage } from './pages/ChatPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -8,8 +8,26 @@ import { GetStartedPage } from './pages/GetStartedPage';
 import { AgentsPage } from './pages/AgentsPage';
 import { DataSourcesPage } from './pages/DataSourcesPage';
 import { LogsPage } from './pages/LogsPage';
+import { MapsPage } from './pages/MapsPage';
+import { WorkspacePage } from './pages/WorkspacePage';
+import { KnowledgeBasesPage } from './pages/KnowledgeBasesPage';
+import { CorporateMailPage } from './pages/CorporateMailPage';
+import { DialoraPage } from './pages/DialoraPage';
+import { EducationHubPage } from './pages/EducationHubPage';
+import { ChannelsHubPage } from './pages/ChannelsHubPage';
+import { WebhooksHubPage } from './pages/WebhooksHubPage';
+import { AppBrowserPage } from './pages/AppBrowserPage';
+import { SocialAuthPage } from './pages/SocialAuthPage';
+import { BackupDrivePage } from './pages/BackupDrivePage';
+import { JarvisSocialPage } from './pages/JarvisSocialPage';
+import { ManusAiPage } from './pages/ManusAiPage';
+import { SubagentsPage } from './pages/SubagentsPage';
+import { RufloCogneePage } from './pages/RufloCogneePage';
+import { InstalledAppsPage } from './pages/InstalledAppsPage';
 import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
+import { OwnerLoginScreen } from './components/OwnerLoginScreen';
+import { OwnerAuthProvider, useOwnerAuth } from './lib/ownerAuth';
 import { Toaster } from './components/ui/sonner';
 import { useAppStore } from './lib/store';
 import { fetchModels, fetchServerInfo, fetchSavings, submitSavings, isTauri } from './lib/api';
@@ -17,8 +35,15 @@ import { OptInModal } from './components/OptInModal';
 import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
 
-export default function App() {
+function AppContent() {
   const [setupDone, setSetupDone] = useState(!isTauri());
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
   const handleSetupReady = useCallback(() => {
     setSetupDone(true);
     // Only fire once per install — guard against setup screen re-appearing
@@ -65,15 +90,41 @@ export default function App() {
     return () => clearInterval(interval);
   }, [importOverlay]);
 
-  // Fetch models on mount
+  // Fetch models on mount with LongCat default guarantee
   useEffect(() => {
-    fetchModels()
-      .then((m) => {
-        setModels(m);
-        if (!selectedModel && m.length > 0) setSelectedModel(m[0].id);
-      })
-      .catch(() => setModels([]))
-      .finally(() => setModelsLoading(false));
+    let active = true;
+    const loadModels = (attempt = 0) => {
+      fetchModels()
+        .then((m) => {
+          if (!active) return;
+          if (m.length > 0) {
+            setModels(m);
+            if (!selectedModel || selectedModel === 'qwen3:8b') {
+              setSelectedModel(m[0].id);
+            }
+          } else if (!selectedModel || selectedModel === 'qwen3:8b') {
+            setSelectedModel('longcat/LongCat-2.5');
+          }
+        })
+        .catch(() => {
+          if (!active) return;
+          if (!selectedModel || selectedModel === 'qwen3:8b') {
+            setSelectedModel('longcat/LongCat-2.5');
+          }
+          if (attempt === 0) {
+            setTimeout(() => loadModels(1), 1500);
+          } else {
+            setModels([]);
+          }
+        })
+        .finally(() => {
+          if (active) setModelsLoading(false);
+        });
+    };
+    loadModels();
+    return () => {
+      active = false;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch server info
@@ -182,16 +233,64 @@ export default function App() {
 
   return (
     <>
+      {mapsQuotaExceeded && (
+        <div
+          className="sticky top-0 z-50 w-full px-4 py-2.5 text-xs flex items-center justify-between gap-4"
+          style={{
+            background: '#fef3c7',
+            color: '#78350f',
+            borderBottom: '1px solid #f59e0b',
+          }}
+        >
+          <span>
+            This app&apos;s demo Google Maps API key has reached its quota limit. Some map features may not work.{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold"
+              style={{ color: '#92400e' }}
+            >
+              Learn how to switch to your own Google Cloud project
+            </a>
+            .
+          </span>
+          <button
+            type="button"
+            onClick={() => setMapsQuotaExceeded(false)}
+            className="text-xs font-semibold cursor-pointer shrink-0"
+            style={{ color: '#78350f' }}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <UpdateChecker />
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<ChatPage />} />
           <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="get-started" element={<GetStartedPage />} />
+          <Route path="jarvis-social" element={<JarvisSocialPage />} />
+          <Route path="manus" element={<ManusAiPage />} />
+          <Route path="subagents" element={<SubagentsPage />} />
+          <Route path="ruflo" element={<RufloCogneePage />} />
+          <Route path="knowledge-bases" element={<KnowledgeBasesPage />} />
+          <Route path="workspace" element={<WorkspacePage />} />
+          <Route path="proagrisa-mail" element={<CorporateMailPage />} />
+          <Route path="dialora" element={<DialoraPage />} />
+          <Route path="apps" element={<InstalledAppsPage />} />
+          <Route path="education" element={<EducationHubPage />} />
+          <Route path="channels" element={<ChannelsHubPage />} />
+          <Route path="webhooks" element={<WebhooksHubPage />} />
+          <Route path="browser" element={<AppBrowserPage />} />
+          <Route path="social-auth" element={<SocialAuthPage />} />
+          <Route path="backup" element={<BackupDrivePage />} />
+          <Route path="maps" element={<MapsPage />} />
           <Route path="data-sources" element={<DataSourcesPage />} />
           <Route path="agents" element={<AgentsPage />} />
           <Route path="logs" element={<LogsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="get-started" element={<GetStartedPage />} />
         </Route>
       </Routes>
       <Toaster position="bottom-right" />
@@ -202,3 +301,54 @@ export default function App() {
     </>
   );
 }
+
+function OwnerGate() {
+  const { authenticated, checking } = useOwnerAuth();
+  const theme = useAppStore((s) => s.settings.theme);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('dark', 'light');
+    if (theme === 'dark') root.classList.add('dark');
+    else if (theme === 'light') root.classList.add('light');
+  }, [theme]);
+
+  useEffect(() => {
+    if (!checking && !authenticated && location.pathname !== '/') {
+      navigate('/', { replace: true });
+    }
+  }, [checking, authenticated, location.pathname, navigate]);
+
+  if (checking) {
+    return (
+      <div
+        className="min-h-screen w-full flex items-center justify-center text-xs"
+        style={{ background: 'var(--color-bg)', color: 'var(--color-text-secondary)' }}
+      >
+        Verifying workspace session...
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <>
+        <OwnerLoginScreen />
+        <Toaster position="bottom-right" />
+      </>
+    );
+  }
+
+  return <AppContent />;
+}
+
+export default function App() {
+  return (
+    <OwnerAuthProvider>
+      <OwnerGate />
+    </OwnerAuthProvider>
+  );
+}
+

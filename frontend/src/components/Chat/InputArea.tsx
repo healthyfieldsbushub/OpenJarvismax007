@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
 import { fetchSavings, getBase } from '../../lib/api';
+import { ownerFetch } from '../../lib/ownerSession';
 import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
@@ -449,7 +450,25 @@ export function InputArea() {
         accumulatedContent = 'No response was generated. Please try again.';
       }
       const totalMs = Date.now() - startTime;
-      const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/', 'MiniMax-', 'chatgpt-'];
+      const _CLOUD_PREFIXES = [
+        'gpt-',
+        'o1-',
+        'o3-',
+        'o4-',
+        'claude-',
+        'gemini-',
+        'openrouter/',
+        'MiniMax-',
+        'chatgpt-',
+        'longcat/',
+        'dashscope/',
+        '1min/',
+        'nvidia/',
+        'LongCat-',
+        'qwen-',
+        'qwen3-',
+        'qwq-',
+      ];
       const engineLabel = _CLOUD_PREFIXES.some(p => selectedModel.startsWith(p)) ? 'cloud' : 'ollama';
       const telemetry: MessageTelemetry = {
         engine: engineLabel,
@@ -466,7 +485,7 @@ export function InputArea() {
       // Check if the response has digest audio available
       let audioMeta: { url: string } | undefined;
       try {
-        const digestRes = await fetch(`${getBase()}/api/digest`);
+        const digestRes = await ownerFetch(`${getBase()}/api/digest`);
         if (digestRes.ok) {
           const digest = await digestRes.json();
           if (digest.audio_available) {

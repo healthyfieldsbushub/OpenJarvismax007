@@ -2,10 +2,28 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AuthProvider } from './lib/AuthContext';
 import App from './App';
 import { initApiBase } from './lib/api';
 import { initAnalytics } from './lib/analytics';
 import './index.css';
+
+// Tier 1 Google Maps Platform demo quota listeners (registered once at module root before Maps JS loads)
+const win = window as Window & { gm_authFailure?: () => void };
+const prevAuthFailure = win.gm_authFailure;
+win.gm_authFailure = () => {
+  window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+  prevAuthFailure?.();
+};
+
+const origConsoleError = console.error.bind(console);
+console.error = (...args: unknown[]) => {
+  const joined = args.map((a) => String(a ?? '')).join(' ');
+  if (/OverQuotaMapError|QuotaExceededError|OVER_QUERY_LIMIT/i.test(joined)) {
+    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+  }
+  origConsoleError(...args);
+};
 
 function applyTheme() {
   try {
@@ -35,9 +53,11 @@ initApiBase().finally(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <AuthProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </AuthProvider>
       </ErrorBoundary>
     </StrictMode>,
   );

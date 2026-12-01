@@ -1,4 +1,5 @@
 import type { ModelInfo, SavingsData, ServerInfo } from '../types';
+import { ownerFetch } from './ownerSession';
 
 // ---------------------------------------------------------------------------
 // Supabase config — safe to embed (RLS protects writes)
@@ -93,7 +94,7 @@ export const apiFetch = (
   const headers = authHeaders(
     (init.headers as Record<string, string> | undefined) ?? {},
   );
-  return fetch(`${getBase()}${path}`, { ...init, headers });
+  return ownerFetch(`${getBase()}${path}`, { ...init, headers });
 };
 
 async function tauriInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -193,27 +194,35 @@ export async function deleteModel(modelName: string): Promise<void> {
   }
 }
 
-const _CLOUD_PREFIXES = ['gpt-', 'o1-', 'o3-', 'o4-', 'claude-', 'gemini-', 'openrouter/'];
+const _CLOUD_PREFIXES = [
+  'gpt-',
+  'o1-',
+  'o3-',
+  'o4-',
+  'claude-',
+  'gemini-',
+  'openrouter/',
+  'longcat/',
+  'dashscope/',
+  '1min/',
+  'nvidia/',
+  'LongCat-',
+  'qwen-',
+  'qwen3-',
+  'qwq-',
+];
 
 export async function preloadModel(modelName: string): Promise<void> {
   // Cloud models don't need Ollama preloading
   if (_CLOUD_PREFIXES.some(p => modelName.startsWith(p))) {
     return;
   }
-  // Trigger Ollama to load the model into memory (empty prompt, no generation).
-  const ollamaUrl = 'http://127.0.0.1:11434';
-  try {
-    const res = await fetch(`${ollamaUrl}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: modelName, prompt: '', keep_alive: '5m' }),
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (!res.ok) throw new Error(`Preload failed: ${res.status}`);
-  } catch (e: any) {
-    if (e.name === 'TimeoutError') throw new Error('Model load timed out (120s)');
-    throw e;
-  }
+  const res = await apiFetch('/v1/models/preload', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: modelName }),
+  });
+  if (!res.ok) throw new Error(`Preload failed: ${res.status}`);
 }
 
 export async function fetchSavings(): Promise<SavingsData> {
@@ -249,7 +258,7 @@ export async function checkHealth(): Promise<boolean> {
   // reach the backend.
   const probe = async (url: string): Promise<boolean> => {
     try {
-      const res = await fetch(url, { cache: 'no-store' });
+      const res = await ownerFetch(url, { cache: 'no-store' });
       return res.ok;
     } catch {
       return false;
@@ -507,18 +516,15 @@ export async function bindAgentChannel(
   channelType: string,
   config?: Record<string, unknown>,
 ): Promise<ChannelBinding> {
-  const res = await fetch(
-    `${getBase()}/v1/managed-agents/${agentId}/channels`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        channel_type: channelType,
-        config: config || {},
-        routing_mode: 'dedicated',
-      }),
-    },
-  );
+  const res = await apiFetch(`/v1/managed-agents/${agentId}/channels`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      channel_type: channelType,
+      config: config || {},
+      routing_mode: 'dedicated',
+    }),
+  });
   if (!res.ok) throw new Error(`Failed: ${res.status}`);
   return res.json();
 }
@@ -527,10 +533,9 @@ export async function unbindAgentChannel(
   agentId: string,
   bindingId: string,
 ): Promise<void> {
-  const res = await fetch(
-    `${getBase()}/v1/managed-agents/${agentId}/channels/${bindingId}`,
-    { method: 'DELETE' },
-  );
+  const res = await apiFetch(`/v1/managed-agents/${agentId}/channels/${bindingId}`, {
+    method: 'DELETE',
+  });
   if (!res.ok) throw new Error(`Failed: ${res.status}`);
 }
 
@@ -596,7 +601,13 @@ export async function sendblueTest(
   return res.json();
 }
 
-export async function sendblueHealth(): Promise<{ channel_connected: boolean; bridge_wired: boolean; ready: boolean }> {
+export async function sendblueHealth(): Promise<{
+  channel_connected: boolean;
+  bridge_wired: boolean;
+  ready: boolean;
+  webhook_registered?: boolean;
+  phone_number?: string;
+}> {
   const res = await apiFetch(`/v1/channels/sendblue/health`);
   if (!res.ok) return { channel_connected: false, bridge_wired: false, ready: false };
   return res.json();
@@ -909,22 +920,13 @@ export interface SavingsSubmission {
 }
 
 export async function submitSavings(data: SavingsSubmission): Promise<boolean> {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return false;
   try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/savings_entries?on_conflict=anon_id`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          Prefer: 'resolution=merge-duplicates',
-        },
-        body: JSON.stringify(data),
-      },
-    );
-    return res.ok || res.status === 201 || res.status === 200;
+    const res = await apiFetch('/v1/savings/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.ok;
   } catch {
     return false;
   }
@@ -1071,3 +1073,84 @@ export async function setInferenceSource(
     throw new Error(e?.message ?? e ?? 'Failed to save inference source');
   }
 }
+
+// ---------------------------------------------------------------------------
+// Server-Side Cloud Providers (LongCat, Alibaba Model Studio, 1min.ai, NVIDIA NIM)
+// ---------------------------------------------------------------------------
+
+export interface CloudProviderModelEntry {
+  id: string;
+  upstreamId: string;
+  desc: string;
+  contextWindow?: string;
+}
+
+export interface CloudProviderRegionOption {
+  id: string;
+  label: string;
+  baseUrl: string;
+}
+
+export interface CloudProviderLastCheck {
+  ok: boolean;
+  checkedAt: string;
+  latencyMs: number;
+  modelCount: number;
+  message: string;
+}
+
+export interface CloudProviderStatus {
+  id: 'longcat' | 'dashscope' | '1min' | 'nvidia';
+  name: string;
+  shortName: string;
+  description: string;
+  docsUrl: string;
+  envKey: string;
+  baseUrl: string;
+  configured: boolean;
+  region?: string;
+  regions?: CloudProviderRegionOption[];
+  models: CloudProviderModelEntry[];
+  lastCheck: CloudProviderLastCheck | null;
+}
+
+export interface CloudProviderTestResult {
+  ok: boolean;
+  configured: boolean;
+  latencyMs: number;
+  modelCount: number;
+  models: CloudProviderModelEntry[];
+  message: string;
+}
+
+export async function fetchCloudProviders(): Promise<CloudProviderStatus[]> {
+  const res = await apiFetch('/api/providers');
+  if (!res.ok) throw new Error(`Failed to fetch providers: ${res.status}`);
+  const data = await res.json();
+  return data.providers || [];
+}
+
+export async function setCloudProviderRegion(
+  providerId: string,
+  region: string,
+): Promise<{ ok: boolean; region: string; baseUrl: string; providers: CloudProviderStatus[] }> {
+  const res = await apiFetch(`/api/providers/${encodeURIComponent(providerId)}/region`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ region }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    throw new Error(err.detail || `Failed to update region: ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function testCloudProvider(providerId: string): Promise<CloudProviderTestResult> {
+  const res = await apiFetch(`/api/providers/${encodeURIComponent(providerId)}/test`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(`Provider test failed: ${res.status}`);
+  return res.json();
+}
+

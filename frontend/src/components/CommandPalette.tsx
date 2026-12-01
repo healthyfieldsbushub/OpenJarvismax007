@@ -1,7 +1,28 @@
 import { useState, useRef, useEffect } from 'react';
-import { Search, Cpu, X, Download, Loader2, Trash2, Check, Cloud, Key, Eye, EyeOff } from 'lucide-react';
+import {
+  Search,
+  Cpu,
+  X,
+  Download,
+  Loader2,
+  Trash2,
+  Check,
+  Cloud,
+  RefreshCw,
+  ExternalLink,
+  Globe,
+} from 'lucide-react';
 import { useAppStore } from '../lib/store';
-import { pullModel, deleteModel, fetchModels, preloadModel, isTauri } from '../lib/api';
+import {
+  pullModel,
+  deleteModel,
+  fetchModels,
+  preloadModel,
+  fetchCloudProviders,
+  setCloudProviderRegion,
+  testCloudProvider,
+  type CloudProviderStatus,
+} from '../lib/api';
 
 /** Popular models that users can download from the catalogue. */
 const CATALOGUE_MODELS = [
@@ -19,65 +40,10 @@ const CATALOGUE_MODELS = [
   { id: 'phi4:latest', size: '~9.1 GB', desc: 'Phi-4 14B' },
 ];
 
-/** Cloud provider definitions */
-interface CloudProvider {
-  name: string;
-  envKey: string;
-  storageKey: string;
-  models: Array<{ id: string; desc: string }>;
-}
+const SERVER_PROVIDER_PREFIXES = ['longcat/', 'dashscope/', '1min/', 'nvidia/'];
 
-const CLOUD_PROVIDERS: CloudProvider[] = [
-  {
-    name: 'OpenAI',
-    envKey: 'OPENAI_API_KEY',
-    storageKey: 'openjarvis-openai-key',
-    models: [
-      { id: 'gpt-4o', desc: 'GPT-4o — fast, multimodal' },
-      { id: 'gpt-4o-mini', desc: 'GPT-4o Mini — cheap, fast' },
-      { id: 'o3-mini', desc: 'o3-mini — reasoning' },
-    ],
-  },
-  {
-    name: 'Anthropic',
-    envKey: 'ANTHROPIC_API_KEY',
-    storageKey: 'openjarvis-anthropic-key',
-    models: [
-      { id: 'claude-sonnet-4-6', desc: 'Claude Sonnet 4.6 — balanced' },
-      { id: 'claude-opus-4-6', desc: 'Claude Opus 4.6 — most capable' },
-      { id: 'claude-haiku-4-5', desc: 'Claude Haiku 4.5 — fastest' },
-    ],
-  },
-  {
-    name: 'Google',
-    envKey: 'GEMINI_API_KEY',
-    storageKey: 'openjarvis-gemini-key',
-    models: [
-      { id: 'gemini-2.5-pro', desc: 'Gemini 2.5 Pro — flagship' },
-      { id: 'gemini-2.5-flash', desc: 'Gemini 2.5 Flash — fast' },
-      { id: 'gemini-3-pro', desc: 'Gemini 3 Pro — latest' },
-    ],
-  },
-  {
-    name: 'OpenRouter',
-    envKey: 'OPENROUTER_API_KEY',
-    storageKey: 'openjarvis-openrouter-key',
-    models: [
-      { id: 'openrouter/auto', desc: 'Auto — best model for the task' },
-      { id: 'openrouter/anthropic/claude-sonnet-4', desc: 'Claude Sonnet 4 via OpenRouter' },
-      { id: 'openrouter/deepseek/deepseek-r1', desc: 'DeepSeek R1 via OpenRouter' },
-    ],
-  },
-];
-
-function getStoredKey(storageKey: string): string {
-  try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
-}
-function setStoredKey(storageKey: string, value: string): void {
-  try {
-    if (value) localStorage.setItem(storageKey, value);
-    else localStorage.removeItem(storageKey);
-  } catch {}
+function isServerCloudModel(modelId: string): boolean {
+  return SERVER_PROVIDER_PREFIXES.some((p) => modelId.startsWith(p));
 }
 
 type Tab = 'installed' | 'catalogue' | 'cloud';
@@ -91,12 +57,9 @@ export function CommandPalette() {
   const [pullSuccess, setPullSuccess] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [customModel, setCustomModel] = useState('');
-  const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
-  const [apiKeys, setApiKeys] = useState<Record<string, string>>(() => {
-    const keys: Record<string, string> = {};
-    for (const p of CLOUD_PROVIDERS) keys[p.storageKey] = getStoredKey(p.storageKey);
-    return keys;
-  });
+  const [serverProviders, setServerProviders] = useState<CloudProviderStatus[]>([]);
+  const [syncingProvider, setSyncingProvider] = useState<string | null>(null);
+  const [providerFeedback, setProviderFeedback] = useState<Record<string, { ok: boolean; text: string }>>({});
   const inputRef = useRef<HTMLInputElement>(null);
 
   const models = useAppStore((s) => s.models);
@@ -116,10 +79,13 @@ export function CommandPalette() {
         !installedIds.has(m.id) &&
         (!query || m.id.toLowerCase().includes(query.toLowerCase()) || m.desc.toLowerCase().includes(query.toLowerCase()))
       )
-    : []; // cloud tab doesn't use filtered
+    : []; // cloud tab filters inline
 
   useEffect(() => {
     inputRef.current?.focus();
+    fetchCloudProviders()
+      .then(setServerProviders)
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -159,6 +125,48 @@ export function CommandPalette() {
       const m = await fetchModels();
       setModels(m);
     } catch {}
+  };
+
+  const handleSyncProvider = async (providerId: string) => {
+    setSyncingProvider(providerId);
+    try {
+      const result = await testCloudProvider(providerId);
+      setProviderFeedback((prev) => ({
+        ...prev,
+        [providerId]: {
+          ok: result.ok,
+          text: result.ok
+            ? `${result.modelCount} models synced (${result.latencyMs} ms)`
+            : result.message,
+        },
+      }));
+      const updated = await fetchCloudProviders();
+      setServerProviders(updated);
+      await refreshModels();
+    } catch (e: any) {
+      setProviderFeedback((prev) => ({
+        ...prev,
+        [providerId]: { ok: false, text: e?.message || 'Sync failed' },
+      }));
+    } finally {
+      setSyncingProvider(null);
+    }
+  };
+
+  const handleRegionChange = async (providerId: string, region: string) => {
+    try {
+      const res = await setCloudProviderRegion(providerId, region);
+      setServerProviders(res.providers);
+      setProviderFeedback((prev) => ({
+        ...prev,
+        [providerId]: { ok: true, text: `Region set to ${region}` },
+      }));
+    } catch (e: any) {
+      setProviderFeedback((prev) => ({
+        ...prev,
+        [providerId]: { ok: false, text: e?.message || 'Region update failed' },
+      }));
+    }
   };
 
   const handlePull = async (modelId: string) => {
@@ -209,27 +217,6 @@ export function CommandPalette() {
     setCustomModel('');
   };
 
-  const handleSaveKey = async (provider: CloudProvider, value: string) => {
-    setStoredKey(provider.storageKey, value);
-    setApiKeys((prev) => ({ ...prev, [provider.storageKey]: value }));
-
-    // Also save to Tauri backend so the server process picks up the key
-    if (isTauri()) {
-      try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        await invoke('save_cloud_key', { keyName: provider.envKey, keyValue: value });
-      } catch {}
-    }
-
-    useAppStore.getState().addLogEntry({
-      timestamp: Date.now(), level: 'info', category: 'model',
-      message: `${provider.name} API key ${value ? 'saved' : 'removed'}. Refreshing model list…`,
-    });
-
-    // Refresh the model list so cloud models appear immediately.
-    await refreshModels();
-  };
-
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       setCommandPaletteOpen(false);
@@ -246,20 +233,22 @@ export function CommandPalette() {
   };
 
   const TAB_LABELS: Record<Tab, string> = {
-    installed: `Installed Models (${models.length})`,
+    installed: `All Models (${models.length})`,
     catalogue: 'Download',
-    cloud: 'Cloud Models',
+    cloud: 'Cloud Providers',
   };
+
+  const normalizedQuery = query.trim().toLowerCase();
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]"
       onClick={() => setCommandPaletteOpen(false)}
     >
       <div className="fixed inset-0" style={{ background: 'rgba(0,0,0,0.5)' }} />
 
       <div
-        className="relative w-full max-w-lg rounded-xl overflow-hidden"
+        className="relative w-full max-w-xl rounded-xl overflow-hidden"
         style={{
           background: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
@@ -285,32 +274,36 @@ export function CommandPalette() {
           ))}
         </div>
 
-        {/* Search (not for cloud tab) */}
-        {tab !== 'cloud' && (
-          <div
-            className="flex items-center gap-3 px-4 py-3"
-            style={{ borderBottom: '1px solid var(--color-border)' }}
+        {/* Search */}
+        <div
+          className="flex items-center gap-3 px-4 py-3"
+          style={{ borderBottom: '1px solid var(--color-border)' }}
+        >
+          <Search size={18} style={{ color: 'var(--color-text-tertiary)' }} />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              tab === 'installed'
+                ? 'Search local & cloud models...'
+                : tab === 'catalogue'
+                ? 'Search models to download...'
+                : 'Filter cloud providers or models...'
+            }
+            className="flex-1 bg-transparent outline-none text-sm"
+            style={{ color: 'var(--color-text)' }}
+          />
+          <button
+            onClick={() => setCommandPaletteOpen(false)}
+            className="p-1 rounded cursor-pointer"
+            style={{ color: 'var(--color-text-tertiary)' }}
           >
-            <Search size={18} style={{ color: 'var(--color-text-tertiary)' }} />
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={tab === 'installed' ? 'Search installed models...' : 'Search models to download...'}
-              className="flex-1 bg-transparent outline-none text-sm"
-              style={{ color: 'var(--color-text)' }}
-            />
-            <button
-              onClick={() => setCommandPaletteOpen(false)}
-              className="p-1 rounded cursor-pointer"
-              style={{ color: 'var(--color-text-tertiary)' }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
+            <X size={16} />
+          </button>
+        </div>
 
         {/* Status messages */}
         {pullError && (
@@ -325,12 +318,12 @@ export function CommandPalette() {
         )}
 
         {/* Results */}
-        <div className="max-h-[400px] overflow-y-auto py-2">
+        <div className="max-h-[440px] overflow-y-auto py-2">
           {tab === 'installed' ? (
             filtered.length === 0 ? (
               <div className="px-4 py-6 text-center text-sm" style={{ color: 'var(--color-text-tertiary)' }}>
                 {models.length === 0
-                  ? 'No models available — switch to "Download" to get started'
+                  ? 'No models available — switch to "Download" or "Cloud Providers" to get started'
                   : 'No matching models'}
               </div>
             ) : (
@@ -338,6 +331,7 @@ export function CommandPalette() {
                 const isActive = model.id === selectedModel;
                 const isSelected = idx === selectedIdx;
                 const isDeleting = deleting === model.id;
+                const isCloud = isServerCloudModel(model.id);
                 return (
                   <div
                     key={model.id}
@@ -350,7 +344,11 @@ export function CommandPalette() {
                       className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
                       style={{ background: 'none', border: 'none', padding: 0 }}
                     >
-                      <Cpu size={16} style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
+                      {isCloud ? (
+                        <Cloud size={16} style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
+                      ) : (
+                        <Cpu size={16} style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
+                      )}
                       <div className="flex-1 min-w-0">
                         <div className="text-sm truncate" style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text)', fontWeight: isActive ? 500 : 400 }}>
                           {model.id}
@@ -362,17 +360,19 @@ export function CommandPalette() {
                         </span>
                       )}
                     </button>
-                    <button
-                      onClick={() => handleDelete(model.id)}
-                      disabled={isDeleting}
-                      className="p-1 rounded transition-colors cursor-pointer"
-                      style={{ color: 'var(--color-text-tertiary)', opacity: 0 }}
-                      title="Delete model"
-                      onMouseEnter={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--color-error)'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.opacity = '0'; e.currentTarget.style.color = 'var(--color-text-tertiary)'; }}
-                    >
-                      {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                    </button>
+                    {!isCloud && (
+                      <button
+                        onClick={() => handleDelete(model.id)}
+                        disabled={isDeleting}
+                        className="p-1 rounded transition-colors cursor-pointer"
+                        style={{ color: 'var(--color-text-tertiary)', opacity: 0 }}
+                        title="Delete model"
+                        onMouseEnter={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--color-error)'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.opacity = '0'; e.currentTarget.style.color = 'var(--color-text-tertiary)'; }}
+                      >
+                        {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                      </button>
+                    )}
                   </div>
                 );
               })
@@ -428,93 +428,155 @@ export function CommandPalette() {
               </div>
             </>
           ) : (
-            /* ── Cloud Models tab ── */
+            /* ── Cloud Providers tab ── */
             <div className="px-4 py-2">
+              {/* Server-managed OpenAI-compatible providers */}
               <div className="text-[11px] mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
-                Add your API keys to use cloud models. Keys are stored locally on your device only.
+                Integrated cloud providers are proxied server-side. Configure API keys via server environment secrets.
               </div>
 
-              {CLOUD_PROVIDERS.map((provider) => {
-                const key = apiKeys[provider.storageKey] || '';
-                const hasKey = !!key;
-                const isVisible = showKeys[provider.storageKey];
+              {serverProviders.map((provider) => {
+                const matchingModels = normalizedQuery
+                  ? provider.models.filter(
+                      (m) =>
+                        m.id.toLowerCase().includes(normalizedQuery) ||
+                        m.desc.toLowerCase().includes(normalizedQuery) ||
+                        provider.name.toLowerCase().includes(normalizedQuery),
+                    )
+                  : provider.models;
+
+                if (normalizedQuery && matchingModels.length === 0) {
+                  return null;
+                }
+
+                const isSyncing = syncingProvider === provider.id;
+                const feedback = providerFeedback[provider.id];
 
                 return (
-                  <div key={provider.name} className="mb-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Cloud size={14} style={{ color: hasKey ? 'var(--color-success)' : 'var(--color-text-tertiary)' }} />
-                      <span className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>{provider.name}</span>
-                      {hasKey && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--color-success) 10%, transparent)', color: 'var(--color-success)' }}>
-                          Connected
-                        </span>
-                      )}
-                    </div>
-
-                    {/* API key input */}
-                    <div className="flex gap-1.5 mb-2">
-                      <div className="flex-1 flex items-center rounded-lg" style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}>
-                        <Key size={12} className="ml-2.5 shrink-0" style={{ color: 'var(--color-text-tertiary)' }} />
-                        <input
-                          type={isVisible ? 'text' : 'password'}
-                          value={key}
-                          onChange={(e) => setApiKeys((prev) => ({ ...prev, [provider.storageKey]: e.target.value }))}
-                          onBlur={() => handleSaveKey(provider, apiKeys[provider.storageKey] || '')}
-                          placeholder={`${provider.envKey}`}
-                          className="flex-1 text-xs px-2 py-1.5 bg-transparent outline-none font-mono"
-                          style={{ color: 'var(--color-text)' }}
+                  <div
+                    key={provider.id}
+                    className="mb-4 rounded-lg p-3"
+                    style={{ background: 'var(--color-bg-secondary)', border: '1px solid var(--color-border)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Cloud
+                          size={14}
+                          className="shrink-0"
+                          style={{ color: provider.configured ? 'var(--color-success)' : 'var(--color-accent)' }}
                         />
-                        <button
-                          onClick={() => setShowKeys((prev) => ({ ...prev, [provider.storageKey]: !prev[provider.storageKey] }))}
-                          className="px-2 cursor-pointer" style={{ color: 'var(--color-text-tertiary)' }}
+                        <span className="text-xs font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+                          {provider.name}
+                        </span>
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded font-mono shrink-0"
+                          style={{
+                            background: provider.configured
+                              ? 'color-mix(in srgb, var(--color-success) 12%, transparent)'
+                              : 'var(--color-bg-tertiary)',
+                            color: provider.configured ? 'var(--color-success)' : 'var(--color-text-tertiary)',
+                          }}
                         >
-                          {isVisible ? <EyeOff size={12} /> : <Eye size={12} />}
+                          {provider.configured ? 'Connected' : `Set ${provider.envKey}`}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <a
+                          href={provider.docsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1 rounded transition-colors"
+                          style={{ color: 'var(--color-text-tertiary)' }}
+                          title={`${provider.name} API docs`}
+                        >
+                          <ExternalLink size={12} />
+                        </a>
+                        <button
+                          onClick={() => handleSyncProvider(provider.id)}
+                          disabled={isSyncing}
+                          className="flex items-center gap-1 px-2 py-1 rounded text-[10px] font-medium cursor-pointer"
+                          style={{
+                            background: 'var(--color-surface)',
+                            color: 'var(--color-text-secondary)',
+                            border: '1px solid var(--color-border)',
+                          }}
+                          title="Test connection and sync live models"
+                        >
+                          <RefreshCw size={10} className={isSyncing ? 'animate-spin' : ''} />
+                          {isSyncing ? 'Syncing...' : 'Sync'}
                         </button>
                       </div>
-                      {hasKey && (
-                        <button
-                          onClick={() => handleSaveKey(provider, '')}
-                          className="px-2 py-1 rounded-lg text-[10px] cursor-pointer"
-                          style={{ color: 'var(--color-error)', border: '1px solid var(--color-error)' }}
-                        >
-                          Remove
-                        </button>
-                      )}
                     </div>
 
-                    {/* Models for this provider (only show if key is set) */}
-                    {hasKey && (
-                      <div className="ml-5 flex flex-col gap-1">
-                        {provider.models.map((model) => {
-                          const isActive = model.id === selectedModel;
-                          return (
-                            <button
-                              key={model.id}
-                              onClick={() => handleSelect(model.id)}
-                              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left cursor-pointer transition-colors"
-                              style={{ background: isActive ? 'var(--color-accent-subtle)' : 'transparent' }}
-                              onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--color-bg-secondary)'; }}
-                              onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
-                            >
-                              <Cloud size={12} style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-tertiary)' }} />
-                              <div className="flex-1 min-w-0">
-                                <div className="text-xs truncate" style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text)', fontWeight: isActive ? 500 : 400 }}>
-                                  {model.id}
-                                </div>
-                                <div className="text-[10px] truncate" style={{ color: 'var(--color-text-tertiary)' }}>
-                                  {model.desc}
-                                </div>
-                              </div>
-                              {isActive && (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded-full shrink-0" style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}>
-                                  Active
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
+                    {provider.regions && provider.regions.length > 0 && (
+                      <div className="flex items-center gap-2 mb-2">
+                        <Globe size={11} style={{ color: 'var(--color-text-tertiary)' }} />
+                        <select
+                          value={provider.region || provider.regions[0].id}
+                          onChange={(e) => handleRegionChange(provider.id, e.target.value)}
+                          className="text-[11px] px-2 py-0.5 rounded outline-none cursor-pointer"
+                          style={{
+                            background: 'var(--color-surface)',
+                            color: 'var(--color-text)',
+                            border: '1px solid var(--color-border)',
+                          }}
+                        >
+                          {provider.regions.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     )}
+
+                    {feedback && (
+                      <div
+                        className="text-[10px] mb-2 truncate"
+                        style={{ color: feedback.ok ? 'var(--color-success)' : 'var(--color-text-secondary)' }}
+                      >
+                        {feedback.text}
+                      </div>
+                    )}
+
+                    <div className="flex flex-col gap-1">
+                      {matchingModels.map((model) => {
+                        const isActive = model.id === selectedModel;
+                        return (
+                          <button
+                            key={model.id}
+                            onClick={() => handleSelect(model.id)}
+                            className="flex items-center gap-2 px-2 py-1.5 rounded-md text-left cursor-pointer transition-colors"
+                            style={{ background: isActive ? 'var(--color-accent-subtle)' : 'var(--color-surface)' }}
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div
+                                className="text-xs font-mono truncate"
+                                style={{
+                                  color: isActive ? 'var(--color-accent)' : 'var(--color-text)',
+                                  fontWeight: isActive ? 600 : 400,
+                                }}
+                              >
+                                {model.id}
+                              </div>
+                              <div className="text-[10px] truncate" style={{ color: 'var(--color-text-tertiary)' }}>
+                                {model.desc}
+                                {model.contextWindow ? ` · ${model.contextWindow} ctx` : ''}
+                              </div>
+                            </div>
+                            {isActive && (
+                              <span
+                                className="text-[9px] px-1.5 py-0.5 rounded shrink-0"
+                                style={{ background: 'var(--color-accent-subtle)', color: 'var(--color-accent)' }}
+                              >
+                                Active
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}
@@ -536,10 +598,11 @@ export function CommandPalette() {
           ) : tab === 'catalogue' ? (
             <span>Models are downloaded from the Ollama registry</span>
           ) : (
-            <span>API keys are stored locally and never sent to OpenJarvis servers</span>
+            <span>LongCat, Alibaba Model Studio, 1min.ai, and NVIDIA NIM route through the backend proxy</span>
           )}
         </div>
       </div>
     </div>
   );
 }
+

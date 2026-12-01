@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
 import { getBase } from '../../lib/api';
+import { ownerFetch } from '../../lib/ownerSession';
+import { formatUsdAsZar } from '../../lib/currency';
 
 interface EnergyData {
   total_energy_j?: number;
@@ -47,8 +49,8 @@ export function SystemPanel() {
     try {
       const base = getBase();
       const [energyRes, telRes] = await Promise.allSettled([
-        fetch(`${base}/v1/telemetry/energy`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${base}/v1/telemetry/stats`).then((r) => (r.ok ? r.json() : null)),
+        ownerFetch(`${base}/v1/telemetry/energy`).then((r) => (r.ok ? r.json() : null)),
+        ownerFetch(`${base}/v1/telemetry/stats`).then((r) => (r.ok ? r.json() : null)),
       ]);
       if (energyRes.status === 'fulfilled' && energyRes.value) {
         setEnergy(energyRes.value as EnergyData);
@@ -145,10 +147,10 @@ export function SystemPanel() {
         </section>
 
 
-        {/* Cost Comparison */}
+        {/* Cost Comparison (ZAR) */}
         <section>
           <h4 className="text-[11px] font-medium uppercase tracking-wide mb-2" style={{ color: 'var(--color-text-tertiary)' }}>
-            Cost Comparison
+            Cost Comparison (ZAR)
           </h4>
 
           {/* Local */}
@@ -161,7 +163,7 @@ export function SystemPanel() {
               <div className="text-xs font-medium truncate" style={{ color: 'var(--color-text)' }}>Local</div>
             </div>
             <div className="text-sm font-semibold" style={{ color: 'var(--color-success)' }}>
-              ${(savings?.local_cost ?? 0).toFixed(4)}
+              {formatUsdAsZar(savings?.local_cost ?? 0, { minDecimals: 4, maxDecimals: 4 })}
             </div>
           </div>
 
@@ -175,7 +177,7 @@ export function SystemPanel() {
                   key={provider.name}
                   className="flex items-center gap-2 rounded-lg px-3 py-2"
                   style={{
-                    background: provider.primary ? 'var(--color-bg-secondary)' : 'var(--color-bg-secondary)',
+                    background: 'var(--color-bg-secondary)',
                     border: provider.primary ? '1px solid var(--color-border-accent, var(--color-accent))' : '1px solid transparent',
                   }}
                 >
@@ -193,12 +195,12 @@ export function SystemPanel() {
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-xs font-mono" style={{ color: 'var(--color-text)' }}>
-                      ${cost.toFixed(4)}
+                      {formatUsdAsZar(cost, { minDecimals: 4, maxDecimals: 4 })}
                     </div>
                     {saved > 0.0001 && (
                       <div className="text-[9px] flex items-center gap-0.5 justify-end" style={{ color: 'var(--color-success)' }}>
                         <TrendingDown size={8} />
-                        ${saved.toFixed(4)}
+                        {formatUsdAsZar(saved, { minDecimals: 4, maxDecimals: 4 })}
                       </div>
                     )}
                   </div>
@@ -206,8 +208,6 @@ export function SystemPanel() {
               );
             })}
           </div>
-
-
         </section>
 
         {/* Leaderboard / Share */}

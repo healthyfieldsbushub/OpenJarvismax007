@@ -1,0 +1,319 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with currency preference (ZAR) and workspace metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "currency": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "currency", "createdAt", "updatedAt"]
+    },
+    "SavedPlace": {
+      "title": "SavedPlace",
+      "description": "User-saved Google Maps location with coordinates and optional notes.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "placeId": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "name", "lat", "lng", "createdAt"]
+    },
+    "WorkspaceNote": {
+      "title": "WorkspaceNote",
+      "description": "Personal note or ZAR expense/budget item stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "amountZar": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "title", "content", "createdAt", "updatedAt"]
+    },
+    "KnowledgeBaseSource": {
+      "title": "KnowledgeBaseSource",
+      "description": "Saved website knowledge base URL entry belonging to the user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "url": { "type": "string" },
+        "domain": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "status": { "type": "string" },
+        "chunkCount": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "url", "domain", "title", "status", "createdAt", "updatedAt"]
+    },
+    "SocialAgentConfig": {
+      "title": "SocialAgentConfig",
+      "description": "Per-account Jarvis Social agent configuration with country, language, currency, timezone, and ViralDashboard binding.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "agentId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "platform": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "countryConfirmed": { "type": "boolean" },
+        "accountHandle": { "type": "string" },
+        "viralDashboardAccountId": { "type": "string" },
+        "viralDashboardBrandId": { "type": "string" },
+        "currency": { "type": "string" },
+        "language": { "type": "string" },
+        "timezone": { "type": "string" },
+        "phone": { "type": "string" },
+        "city": { "type": "string" },
+        "status": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "agentId", "name", "role", "platform", "countryCode", "status", "updatedAt"]
+    },
+    "SocialScheduledPost": {
+      "title": "SocialScheduledPost",
+      "description": "Scheduled or published social media post tracked per account and country.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "agentId": { "type": "string" },
+        "platform": { "type": "string" },
+        "account": { "type": "string" },
+        "country": { "type": "string" },
+        "slotLabel": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "scheduledAt": { "type": "string" },
+        "status": { "type": "string" },
+        "externalPostId": { "type": "string" },
+        "url": { "type": "string" },
+        "retries": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "agentId", "platform", "account", "country", "content", "scheduledAt", "status", "createdAt", "updatedAt"]
+    },
+    "SocialInboxItem": {
+      "title": "SocialInboxItem",
+      "description": "Unified customer engagement item across Facebook, Instagram, Email, WhatsApp Cloud/QR, and Dialora/QR calls.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "channel": { "type": "string" },
+        "sourceLabel": { "type": "string" },
+        "country": { "type": "string" },
+        "customerName": { "type": "string" },
+        "contact": { "type": "string" },
+        "question": { "type": "string" },
+        "suggestedReply": { "type": "string" },
+        "sentReply": { "type": "string" },
+        "status": { "type": "string" },
+        "escalated": { "type": "boolean" },
+        "escalationReason": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "channel", "country", "question", "status", "escalated", "createdAt", "updatedAt"]
+    },
+    "SocialMonitorLog": {
+      "title": "SocialMonitorLog",
+      "description": "24/7 Monitor Agent activity log, failure alert, or daily owner summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "severity": { "type": "string" },
+        "category": { "type": "string" },
+        "country": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "severity", "category", "summary", "createdAt"]
+    },
+    "ManusWebhookEvent": {
+      "title": "ManusWebhookEvent",
+      "description": "Verified Manus AI v2 webhook payload logged for audit and Engagement Agent processing.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "eventId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "verified": { "type": "boolean" },
+        "timestamp": { "type": "string" },
+        "rawPayloadJson": { "type": "string" },
+        "receivedAt": { "type": "string" }
+      },
+      "required": ["uid", "eventId", "eventType", "verified", "rawPayloadJson", "receivedAt"]
+    },
+    "SubagentBuildRun": {
+      "title": "SubagentBuildRun",
+      "description": "Persisted LongCat AI + NVIDIA NIM multi-subagent build or priority delegation run.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "runId": { "type": "string", "maxLength": 80 },
+        "taskType": { "type": "string", "maxLength": 64 },
+        "mode": { "type": "string", "enum": ["chained", "parallel"] },
+        "prompt": { "type": "string", "maxLength": 8000 },
+        "longcatModel": { "type": "string", "maxLength": 120 },
+        "longcatStatus": { "type": "string", "maxLength": 32 },
+        "longcatContent": { "type": "string", "maxLength": 20000 },
+        "nvidiaModel": { "type": "string", "maxLength": 120 },
+        "nvidiaStatus": { "type": "string", "maxLength": 32 },
+        "nvidiaContent": { "type": "string", "maxLength": 20000 },
+        "geminiModel": { "type": "string", "maxLength": 120 },
+        "geminiStatus": { "type": "string", "maxLength": 32 },
+        "geminiContent": { "type": "string", "maxLength": 20000 },
+        "synthesisModel": { "type": "string", "maxLength": 160 },
+        "synthesisContent": { "type": "string", "maxLength": 25000 },
+        "totalLatencyMs": { "type": "number" },
+        "knowledgeMatchesCount": { "type": "number" },
+        "delegatedActionsSummary": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "uid",
+        "runId",
+        "mode",
+        "prompt",
+        "longcatModel",
+        "nvidiaModel",
+        "synthesisContent",
+        "createdAt"
+      ]
+    },
+    "CogneeMemoryNode": {
+      "title": "CogneeMemoryNode",
+      "description": "Persisted Cognee AI memory and extracted knowledge graph entities/relations.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "dataset": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 180 },
+        "sourceType": { "type": "string", "enum": ["text", "url", "agent", "api"] },
+        "sourceUrl": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "contentHash": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["added", "cognified", "error"] },
+        "entitiesJson": { "type": "string", "maxLength": 12000 },
+        "relationsJson": { "type": "string", "maxLength": 12000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "id", "dataset", "title", "sourceType", "content", "status", "createdAt", "updatedAt"]
+    },
+    "RufloSwarmRunDoc": {
+      "title": "RufloSwarmRunDoc",
+      "description": "Persisted Ruflo Hive-Mind Swarm orchestration run and consensus synthesis.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "topology": { "type": "string", "enum": ["hierarchical", "mesh", "pipeline"] },
+        "objective": { "type": "string", "maxLength": 6000 },
+        "workersUsedJson": { "type": "string", "maxLength": 500 },
+        "cogneeMatchesUsed": { "type": "number" },
+        "savedMemoryId": { "type": "string", "maxLength": 80 },
+        "totalLatencyMs": { "type": "number" },
+        "sonaScore": { "type": "number" },
+        "workerTracesJson": { "type": "string", "maxLength": 25000 },
+        "consensusOutput": { "type": "string", "maxLength": 25000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "id", "topology", "objective", "consensusOutput", "createdAt"]
+    },
+    "ApiAnythingConnectorDoc": {
+      "title": "ApiAnythingConnectorDoc",
+      "description": "Persisted API Anything connector metadata (never contains plaintext secrets).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 120 },
+        "baseUrl": { "type": "string", "maxLength": 400 },
+        "description": { "type": "string", "maxLength": 400 },
+        "authType": { "type": "string", "enum": ["none", "bearer", "api-key-header", "query-param", "basic"] },
+        "authHeaderName": { "type": "string", "maxLength": 64 },
+        "secretEnvVar": { "type": "string", "maxLength": 64 },
+        "endpointsJson": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "id", "name", "baseUrl", "authType", "authHeaderName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/savedPlaces/{placeId}": {
+      "schema": { "$ref": "#/entities/SavedPlace" },
+      "description": "Owner-only saved Google Maps places."
+    },
+    "/users/{userId}/workspaceNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceNote" },
+      "description": "Owner-only quick notes and ZAR expense records."
+    },
+    "/users/{userId}/knowledgeBases/{kbId}": {
+      "schema": { "$ref": "#/entities/KnowledgeBaseSource" },
+      "description": "Owner-only synced website knowledge base references."
+    },
+    "/users/{userId}/socialAgents/{agentId}": {
+      "schema": { "$ref": "#/entities/SocialAgentConfig" },
+      "description": "Owner-only Jarvis Social per-account/country agent configurations."
+    },
+    "/users/{userId}/socialPosts/{postId}": {
+      "schema": { "$ref": "#/entities/SocialScheduledPost" },
+      "description": "Owner-only Jarvis Social scheduled and published posts."
+    },
+    "/users/{userId}/socialInbox/{itemId}": {
+      "schema": { "$ref": "#/entities/SocialInboxItem" },
+      "description": "Owner-only Jarvis Social unified inbox leads and customer messages."
+    },
+    "/users/{userId}/socialMonitorLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SocialMonitorLog" },
+      "description": "Owner-only Jarvis Social 24/7 monitor logs and daily summaries."
+    },
+    "/users/{userId}/manus_events/{eventId}": {
+      "schema": { "$ref": "#/entities/ManusWebhookEvent" },
+      "description": "Owner-only verified Manus AI v2 webhook event payloads."
+    },
+    "/users/{userId}/subagentRuns/{runId}": {
+      "schema": { "$ref": "#/entities/SubagentBuildRun" },
+      "description": "Owner-only LongCat AI + NVIDIA NIM subagent build and priority delegation runs."
+    },
+    "/users/{userId}/cogneeMemories/{memoryId}": {
+      "schema": { "$ref": "#/entities/CogneeMemoryNode" },
+      "description": "Owner-only Cognee knowledge graph & semantic agent memories."
+    },
+    "/users/{userId}/rufloRuns/{runId}": {
+      "schema": { "$ref": "#/entities/RufloSwarmRunDoc" },
+      "description": "Owner-only Ruflo Hive-Mind swarm execution logs."
+    },
+    "/users/{userId}/apiConnectors/{connectorId}": {
+      "schema": { "$ref": "#/entities/ApiAnythingConnectorDoc" },
+      "description": "Owner-only API Anything universal REST/GraphQL/OpenAPI connectors."
+    }
+  }
+}

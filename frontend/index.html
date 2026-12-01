@@ -4,10 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070b11" />
-  <meta name="description" content="OpenJarvis — on-device AI assistant" />
+  <meta name="description" content="On-device AI assistant, agent orchestration, telemetry, and knowledge workspace." />
+  <meta property="og:title" content="OpenJarvis" />
+  <meta property="og:description" content="On-device AI assistant, agent orchestration, telemetry, and knowledge workspace." />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="icon" href="/favicon.ico" />
   <title>OpenJarvis</title>
+  <script>
+    (function () {
+      window.addEventListener('error', function (event) {
+        var msg = (event && event.message) || '';
+        var src = (event && event.filename) || '';
+        if (
+          src.indexOf('chrome-extension://') === 0 &&
+          msg.indexOf('Cannot set property fetch') !== -1
+        ) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return false;
+        }
+      }, true);
+    })();
+  </script>
 </head>
 <body>
   <div id="root"></div>

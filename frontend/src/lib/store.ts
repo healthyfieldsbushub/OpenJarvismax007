@@ -445,7 +445,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     setModels: (models: ModelInfo[]) =>
       set((state) =>
-        !state.selectedModel && models.length > 0
+        (!state.selectedModel || state.selectedModel === 'qwen3:8b') && models.length > 0
           ? { models, selectedModel: models[0].id }
           : { models },
       ),

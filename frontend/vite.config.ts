@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  envDir: '..',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -28,13 +29,14 @@ export default defineConfig({
         ],
       },
       workbox: {
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/dashboard/, /^\/api\//],
+        navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/dashboard/, /^\/api\//, /^\/webhooks\//],
       },
     }),
   ],
   build: {
-    outDir: '../src/openjarvis/server/static',
+    outDir: 'dist',
     emptyOutDir: true,
     minify: 'esbuild',
     rollupOptions: {
@@ -44,12 +46,20 @@ export default defineConfig({
           markdown: ['react-markdown', 'rehype-highlight', 'remark-gfm'],
           charts: ['recharts'],
           router: ['react-router'],
+          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+          maps: ['@vis.gl/react-google-maps'],
         },
       },
     },
   },
   server: {
-    port: 5173,
+    host: '0.0.0.0',
+    port: 3000,
+    allowedHosts: true,
+    hmr: false,
+    fs: {
+      allow: [path.resolve(__dirname, '..')],
+    },
     proxy: {
       '/v1': process.env.VITE_API_URL || 'http://localhost:8000',
       '/health': process.env.VITE_API_URL || 'http://localhost:8000',
